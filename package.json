@@ -1,0 +1,66 @@
+{
+  "name": "starmade-dynmap",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/start-release.js",
+    "build:assets": "node scripts/build-render-assets.js",
+    "build:client": "node scripts/build-client.js",
+    "build:release": "node scripts/build-release.js"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "dependencies": {
+    "starmade-3d": "1.4.1",
+    "starmade-db": "2.5.0",
+    "starmade-decoder": "2.5.1",
+    "three": "0.164.1"
+  },
+  "devDependencies": {
+    "c8": "^11.0.0",
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0"
+  },
+  "overrides": {
+    "java": "0.18.0",
+    "nodejs-jdbc": {
+      "java": "0.18.0",
+      "uuid": "^11.1.1"
+    },
+    "glob": "15.0.5",
+    "minimatch": "11.0.13",
+    "tar": "8.1.8",
+    "node-gyp": "13.2.0"
+  },
+  "license": "MIT",
+  "description": "Carte 3D autonome et temps réel pour les serveurs StarMade",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/blackcancer/StarMade-DynMap.git"
+  },
+  "homepage": "https://github.com/blackcancer/StarMade-DynMap#readme",
+  "bugs": {
+    "url": "https://github.com/blackcancer/StarMade-DynMap/issues"
+  },
+  "keywords": [
+    "starmade",
+    "dynmap",
+    "webgl",
+    "threejs"
+  ],
+  "files": [
+    "bin",
+    "client",
+    "src",
+    "public/app.js",
+    "public/app.css",
+    "public/index.html",
+    "public/icons",
+    "config/standalone.json",
+    "scripts",
+    "CHANGELOG.md",
+    "THIRD_PARTY_NOTICES.md",
+    "npm-shrinkwrap.json"
+  ]
+}

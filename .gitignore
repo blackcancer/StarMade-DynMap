@@ -1,0 +1,8 @@
+node_modules/
+var/
+config/local.json
+public/render-assets/
+public/app.bundle.js
+*.tgz
+*.key
+.npmrc

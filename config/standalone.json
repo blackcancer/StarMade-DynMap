@@ -1,0 +1,39 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8006,
+    "publicDirectory": "../public"
+  },
+  "game": {
+    "directory": "../../StarMade",
+    "world": "world0",
+    "sectorSize": 16000
+  },
+  "map": {
+    "title": "StarMade DynMap",
+    "refreshMs": 30000
+  },
+  "lod": {
+    "cacheDirectory": "../var/lod",
+    "scanMs": 10000
+  },
+  "assets": {
+    "sky-posx": "data/sky/generic/generic_posx.png",
+    "sky-negx": "data/sky/generic/generic_negx.png",
+    "sky-posy": "data/sky/generic/generic_posy.png",
+    "sky-negy": "data/sky/generic/generic_negy.png",
+    "sky-posz": "data/sky/generic/generic_posz.png",
+    "sky-negz": "data/sky/generic/generic_negz.png",
+    "map-icons": "data/image-resource/map-sprites-8x2-c-gui-.png",
+    "star-mesh": "data/models/3Dlogo/3Dstar.mesh.xml",
+    "star-material": "data/models/3Dlogo/3Dlogo.material"
+  },
+  "database": {
+    "cacheDirectory": "../var/database",
+    "refreshMs": 30000
+  },
+  "render": {
+    "texturePack": "Default",
+    "textureTileSize": 64
+  }
+}

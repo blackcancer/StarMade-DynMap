@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 112 112">
+<title>StarMade DynMap</title>
+<path fill="#91efff" d="M5 42 46 21 87 42 46 63Z"/>
+<path fill="#31d4ff" d="M5 47 44 67V110L5 90Z"/>
+<path fill="#408aff" d="M48 67 87 47V90L48 110Z"/>
+<g fill="#101823" fill-rule="evenodd">
+<path transform="translate(13 57) skewY(27) scale(.8 .92)" d="M0 0H23L30 7V25L23 32H0ZM8 7V25H19L22 22V10L19 7Z"/>
+<path transform="translate(55 70) skewY(-27) scale(.72 .92)" d="M0 32V0H10L18 15 26 0H36V32H28V12L20 26H16L8 12V32Z"/>
+</g>
+<g stroke="#101823" stroke-width="3" stroke-linejoin="round">
+<ellipse transform="rotate(-27 72 30)" cx="72" cy="30" rx="40" ry="12" fill="none" stroke-width="9"/>
+<ellipse transform="rotate(-27 72 30)" cx="72" cy="30" rx="40" ry="12" fill="none" stroke="#ff9e38" stroke-width="5"/>
+<path fill="#ffb346" d="M79 2 85 17 100 23 85 29 79 44 73 29 58 23 73 17Z"/>
+</g></svg>

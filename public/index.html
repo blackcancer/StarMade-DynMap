@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080e17"><title>StarMade DynMap</title><link rel="stylesheet" href="./app.css"><link rel="icon" href="./icons/dynmap.svg"></head>
+<body>
+
+<header>
+ <button id="toggle-sidebar" title="Explorateur" aria-label="Explorateur" aria-expanded="false" data-art="menu"></button>
+ <div class="brand"><img src="./icons/dynmap.svg" alt=""><strong>STARMADE <b>DYN<span>MAP</span></b></strong><small>v1.0</small></div>
+ <div class="search-box"><label class="sr" for="search">Rechercher dans le monde</label><span data-art="search"></span><input id="search" type="search" role="combobox" aria-label="Rechercher dans le monde" aria-expanded="false" aria-autocomplete="list" aria-controls="search-results" maxlength="80" placeholder="Nom, système ou X Y Z…" autocomplete="off"><div id="search-results" role="listbox" aria-label="Résultats" class="search-results" hidden aria-live="polite"></div></div>
+
+ <div class="connection"><i id="connection-dot"></i><span id="connection">Connexion…</span><time id="updated"></time></div>
+ <button id="admin" aria-pressed="false">Connexion</button>
+ <button id="preferences" aria-label="Préférences" title="Préférences" data-art="settings"></button>
+ <button id="help" aria-label="Aide à la navigation" title="Aide à la navigation" data-art="help"></button>
+</header>
+<div id="ribbon">
+ <div class="band">
+ <button id="prev" title="Précédent" aria-label="Précédent" data-art="left"></button>
+ <button id="next" title="Suivant" aria-label="Suivant" data-art="right"></button>
+ <button data-tab="start">Accueil</button><button data-tab="travel">Navigation</button>
+ <button data-tab="display">Affichage</button><button data-tab="politics">Territoires</button><button data-tab="tools">Outils</button>
+ <button id="fold" data-art="chevron" aria-label="Réduire le ruban"></button>
+ </div>
+ <div id="commands" class="band"></div>
+</div>
+<main>
+<aside id="sidebar" class="sidebar">
+ <div class="panel-head"><h1>Explorateur</h1><button id="collapse" title="Masquer l’explorateur" aria-label="Masquer l’explorateur" data-art="collapse"></button></div>
+ <form id="coordinate-form"><label for="x">Aller au secteur</label><div class="coords"><input id="x" type="number" min="-1000000" max="1000000" step="1" value="0" aria-label="Coordonnée X" required><input id="y" type="number" min="-1000000" max="1000000" step="1" value="0" aria-label="Coordonnée Y" required><input id="z" type="number" min="-1000000" max="1000000" step="1" value="0" aria-label="Coordonnée Z" required><button id="go" aria-label="Aller aux coordonnées">→</button></div><div class="axis"><span>X</span><span>Y</span><span>Z</span></div></form>
+ <nav><button id="entities-tab" aria-pressed="true">Entités <b id="count">0</b></button><button id="systems-tab" aria-pressed="false">Systèmes <b id="system-count">0</b></button><button id="nav-tab" aria-pressed="false">Trajet</button></nav>
+ <section id="entities-pane">
+<div class="inline"><input id="criteria" type="search" aria-label="Filtrer" placeholder="Filtrer · type:ship faction:7"><select id="groupby" aria-label="Regrouper"><option value="">Grouper</option><option value="type">Type</option><option value="faction">Faction</option><option value="system">Système</option><option value="owner" hidden>Propriétaire</option></select></div>
+<div class="inline" id="multiple" hidden><button id="compare"></button><button id="clear-multiple">Effacer</button></div><fieldset class="filters"><legend>Entités affichées</legend><button class="chip active" data-filter="all" aria-pressed="true">Tout</button><button class="chip" data-filter="ship" aria-pressed="false">Vaisseaux</button><button class="chip" data-filter="station" aria-pressed="false">Stations</button><button class="chip" data-filter="planet" aria-pressed="false">Planètes</button><button class="chip" data-filter="asteroid" aria-pressed="false">Astéroïdes</button><button class="chip" data-filter="player" aria-pressed="false">Joueurs</button><button class="chip" data-filter="other" aria-pressed="false">Autres</button></fieldset>
+ <label id="predictions" hidden><input type="checkbox" checked> Secteurs prévus <small id="predicted-count"></small></label><div class="sort"><label><input id="multi-mode" type="checkbox"> Sélection multiple</label><select id="sort" aria-label="Trier les entités"><option value="name">Nom</option><option value="near">Distance</option></select></div>
+ <select id="player-state" aria-label="Présence des joueurs" hidden><option value="all">Tous les joueurs</option><option value="live">En ligne</option><option value="saved">Position sauvegardée</option></select>
+ <div id="entity-list"></div></section>
+ <section id="nav-pane" hidden>
+   <div class="near-tools">
+     <strong>À proximité</strong>
+     <select id="near-origin" aria-label="Point de départ"><option value="camera">Centre de la vue</option><option value="selection">Sélection</option><option value="player">Ma position</option></select>
+     <select id="near-type" aria-label="Type recherché"><option value="station">Stations</option><option value="shop">Commerces</option><option value="gate" hidden>Portes et trous de ver</option><option value="planet">Planètes</option><option value="asteroid">Astéroïdes</option><option value="ship">Vaisseaux</option></select>
+     <button id="near-find">Rechercher</button>
+   </div>
+   <details id="transit" hidden>
+     <summary>Réseau et diplomatie</summary>
+     <div><label><input id="show-gates" type="checkbox"> Tracer les liaisons</label><button id="gate-list">FTL <b id="gate-count"></b></button></div>
+     <small>Portes en bleu, trous de ver en violet. Sens indiqué par la flèche.</small>
+     <div id="trade-options"><label><input id="show-trade" type="checkbox"> Échanges réussis</label><button id="trade-list">Commerce <b id="trade-count"></b></button></div>
+     <div><select id="reference-faction" aria-label="Faction de référence"></select><button id="diplomacy">Diplomatie <b id="relation-count"></b></button></div>
+     <label><input id="use-gates" type="checkbox"> Utiliser les liaisons FTL</label>
+     <label><input id="avoid-enemies" type="checkbox"> Éviter les systèmes ennemis connus</label>
+   </details>
+   <div class="nav-head"><strong>Itinéraire</strong><button id="route-fit">Cadrer</button><button id="route-clear">Effacer</button></div>
+   <div class="trip-tools">
+     <button id="trip-undo" disabled>Annuler</button><button id="trip-return" disabled>Inverser</button>
+     <button id="trip-save" disabled>Enregistrer</button><button id="trip-open" disabled>Mes trajets</button>
+   </div>
+   <div id="automatic" hidden><label><input id="auto-range" type="checkbox" checked> Portée du transporteur</label><div id="transport"></div></div><label class="inline">Portée (km)<input type="number" id="reach" min="0.001" max="1000000" step="any"><button id="plan">Calculer</button></label>
+<label><input type="checkbox" id="sphere"> Sphère de portée</label><small id="plan-info" role="status"></small>
+<div class="anchor-tools"><select id="range-source" aria-label="Centre de la portée"><option value="auto">Transporteur ou joueur</option><option value="selection">Sélection</option><option value="camera">Centre de la vue</option></select><small id="sphere-origin" data-user></small></div>
+<button id="guide-toggle" class="action" hidden>Démarrer le guidage</button>
+<div id="guide-info" role="status" hidden></div><button id="guide-step" class="action" hidden></button>
+<div id="trip-alert" role="status" hidden></div><div id="route-info"></div><div id="route-list"></div>
+   <button id="route-add" class="action">＋ Ajouter le secteur central</button>
+   <div class="nav-head"><strong>Favoris</strong><button id="bookmark">☆ Mémoriser le centre</button></div>
+   <div id="pin-cloud" hidden>
+     <button id="pin-import" hidden>Importer les anciens favoris et trajets locaux</button>
+     <label><input id="pin-sync" type="checkbox"> Synchroniser les favoris</label>
+     <small>Noms, dossiers, couleurs et annotations seront stockés sur le serveur pour ce compte.</small>
+     <div><small id="pin-status" role="status"></small><button id="pin-refresh" aria-label="Actualiser les favoris">↻</button></div>
+     <section id="pin-conflict" hidden>
+       <strong>Choisir la version des favoris en conflit</strong>
+       <div id="pin-conflicts"></div>
+       <button id="pin-local">Cet appareil</button><button id="pin-remote">Serveur</button>
+     </section>
+   </div>
+   <div id="bookmarks"></div>
+ </section>
+ <section id="systems-pane" hidden><div id="territories" hidden><label for="owner">Influence territoriale</label><select id="owner"></select><div id="legend"></div><label id="limits" hidden><input type="checkbox" id="exact"> Limites exactes</label><small id="density" hidden>Teinte estimée selon les voisins connus.</small><button id="fit-owner" hidden>Cadrer les territoires</button></div><div id="system-list"></div><button id="more-systems" class="more" hidden>Plus de systèmes</button></section>
+</aside>
+<div class="split" id="split-left"></div>
+<section class="map-area" aria-label="CARTE GALACTIQUE 3D">
+ <div id="map"></div>
+ <button id="exit-focus" hidden>Quitter</button><button id="following" hidden>Libérer</button><button id="bearing" title="Recentrer" hidden>➤</button>
+ <div id="orientation"><div id="cube"></div></div>
+ <div id="notice" role="status" hidden></div>
+ <div class="map-hud"><strong id="world-name"></strong><span id="position"></span></div>
+ <div class="views"><button id="home" title="Retour à l’origine"><span data-art="home"></span>Origine</button><button id="galaxy-view">Vue d’ensemble</button><button id="system-view">Cadrer système</button></div>
+ <div class="map-tools" aria-label="Outils de navigation"><button id="zoom-in" title="Zoomer" aria-label="Zoomer"><span data-art="zoom-in"></span></button><button id="zoom-out" title="Dézoomer" aria-label="Dézoomer"><span data-art="zoom-out"></span></button><span class="tool-divider"></span><button id="top-view" title="Vue de dessus" aria-label="Vue de dessus"><span data-art="top-view"></span></button><button id="grid-toggle" title="Limites du système" aria-label="Afficher les limites du système" aria-pressed="true"><span data-art="grid-toggle"></span></button><button id="models-toggle" title="Modèles 3D des entités" aria-label="Afficher les modèles 3D des entités" aria-pressed="true"><span data-art="models-toggle"></span></button><button id="fullscreen" title="Plein écran" aria-label="Plein écran"><span data-art="fullscreen"></span></button></div>
+  <button id="route-summary" hidden></button>
+ <div id="map-tooltip" role="tooltip" hidden></div>
+  <div id="startup" class="startup" role="status"><span class="spinner"></span><strong>Connexion au monde</strong><span>Préparation de la carte 3D…</span></div>
+
+ <div id="physical-scale">
+  <div id="sight-info" hidden>
+   <div><b>Secteur visé</b><strong id="sight-sector" data-user></strong></div>
+   <div><b>Caméra</b><output id="sight-distance" aria-live="off" data-user></output></div>
+   <div><b>Largeur au centre</b><output id="sight-width" aria-live="off" data-user></output></div>
+  </div>
+  <div class="ruler"><span></span><small data-user></small></div>
+ </div>
+ <div class="guide"><span data-art="mouse"></span>Glisser pour déplacer · Clic droit pour orbiter · Molette pour zoomer</div>
+ <div id="backbar" hidden><button id="back">← Retour à la carte</button></div>
+ <div id="status" role="status"></div><div id="model-status"></div>
+</section>
+<div class="split" id="split-right"></div><aside id="detail" class="detail" aria-label="Inspection" hidden><button id="close-detail" class="close" aria-label="Fermer l’inspection">×</button><div id="grip"></div><div id="detail-content"></div><div id="inspect-tools" hidden>
+ <div class="band"><button id="follow">Suivre</button><button id="preview">Aperçu 3D</button><button id="measure">Mesurer</button><button id="track-open" aria-expanded="false" aria-controls="track-panel" hidden>Historique</button></div>
+ <section id="track-panel" hidden>
+  <div><strong>Positions · 30 min</strong><button id="track-refresh">Actualiser</button></div>
+  <small id="track-busy">Chargement…</small><small id="track-empty">Aucune position récente</small><small id="track-error">Historique indisponible</small>
+  <div id="track-controls" hidden>
+   <label for="track-time" id="track-label" data-user></label>
+   <input id="track-time" type="range" min="0" max="0" value="0">
+   <small id="track-cut" hidden>Reprise après interruption</small>
+   <button id="track-focus">Centrer sur cette position</button>
+  </div>
+ </section>
+ <div id="preview-stage" hidden></div><div id="docking"></div>
+</div>
+<div id="nav-actions" hidden>
+ <small id="nav-address"></small><button id="add-step" class="action">＋ Ajouter au trajet</button>
+ <button id="save-step" class="action">☆ Favori</button><button id="copy-step" class="action">Copier XYZ</button></div></aside>
+
+<dialog id="options"><form method="dialog"><button class="close" aria-label="Fermer">×</button></form>
+<h2>Préférences</h2>
+<label>Langue<select id="locale"><option value="fr">Français</option><option value="en">English</option></select></label>
+<label>Thème<select id="theme"><option value="dark">Sombre</option><option value="light">Clair</option><option value="star">StarMade</option><option value="contrast">Contraste élevé</option><option value="custom">Personnalisé</option></select></label>
+<div id="colors" hidden><label>Fond<input type="color" id="base" value="#101823"></label><label>Accent<input type="color" id="accent" value="#60b8ff"></label><label>Texte<input type="color" id="ink" value="#e2e8f0"></label></div>
+<label>Densité<select id="density-ui"><option value="compact">Compact</option><option value="normal">Normal</option><option value="comfort">Confortable</option></select></label>
+<label>Transitions fluides<input id="motion" type="checkbox" checked></label>
+<button id="reset-layout" class="action">Réinitialiser la disposition</button>
+</dialog>
+<dialog id="layers"><form method="dialog"><button class="close" aria-label="Fermer">×</button></form>
+<h2>Calques</h2>
+<label>Profil<select id="preset"></select></label><div id="checks"></div>
+<label>Taille des icônes<input id="icon-size" type="range" min="75" max="150" value="100"></label>
+<label>Regroupement<input id="cluster" type="range" min="50" max="250" value="100"></label>
+<label>Distance des LOD<input id="lod" type="range" min="50" max="250" value="100"></label>
+<label>Intensité des étoiles<input id="shine" type="range" min="0" max="200" value="100"></label>
+<label>Opacité des régions<input id="opacity" type="range" min="0" max="200" value="100"></label>
+<div class="band"><input id="profile-name" maxlength="32" placeholder="Nom du profil"><button id="save-profile">Enregistrer</button><button id="drop-profile">Retirer</button></div></dialog>
+<dialog id="sheet"><form method="dialog"><button class="close" aria-label="Fermer">×</button></form><h2 id="sheet-title"></h2><div id="sheet-body"></div></dialog>
+<dialog id="access"><form id="game-login" method="post" action="./auth/login">
+<button type="button" class="close" aria-label="Fermer">×</button>
+<h2>Connexion à la carte</h2>
+<label for="game-user">Identifiant StarMade</label>
+<input id="game-user" required maxlength="256" autocomplete="username" autocapitalize="none" spellcheck="false">
+<label for="game-password">Mot de passe StarMade</label>
+<input id="game-password" type="password" required maxlength="1024" autocomplete="current-password">
+<button class="action" id="registry">Se connecter avec StarMade</button>
+<p id="game-error" role="alert"></p>
+<p id="registry-note">La DynMap transmet vos identifiants au registre StarMade sans les conserver. Votre compte donne accès aux systèmes explorés par votre personnage ou sa faction.</p></form>
+<form id="login">
+<h3>Administration locale</h3>
+<label for="key">Clé privée de la DynMap</label>
+<input id="key" type="password" required autocomplete="off">
+<p id="auth-error" role="alert"></p>
+<button class="action primary">Afficher toutes les entités</button></form></dialog>
+<dialog id="instructions"><form method="dialog"><button class="close" aria-label="Fermer">×</button></form>
+<h2>Naviguer dans la galaxie</h2>
+<p>Utilisez ↑ et ↓ pour choisir un résultat, Entrée pour le cadrer et Échap pour fermer la recherche. Commencez par @ pour chercher uniquement dans vos favoris, dossiers et trajets locaux.</p>
+<p>Filtrez avec status:online pour les joueurs en ligne, status:saved pour les positions sauvegardées, status:last pour les dernières positions connues, status:live pour le direct et status:forecast pour les prévisions.</p>
+<p>Collez des coordonnées comme -3 / 4 / 5 dans la recherche. Entrée cadre le secteur. La touche T ouvre le trajet. Les distances relient les centres des secteurs en ligne droite, avant calcul des sauts.</p>
+<p>Enregistrez vos trajets dans ce navigateur pour les retrouver dans Mes trajets. Inverser prépare le retour. Annuler restaure les étapes précédentes, même après un calcul. Les segments rouges dépassent la portée saisie.</p>
+<p>Les favoris et profils restent sur ce navigateur par monde et compte. Ctrl ou ⌘ + clic compare plusieurs entités. Filtrez avec type:ship,station faction:7 ou system:0,-1,1. Les sauts calculés relient des secteurs sans vérifier les obstacles. Dans Systèmes, les joueurs voient les territoires explorés et les administrateurs toutes les revendications. La teinte s’efface à proximité des modèles. Les frontières restent visibles.</p>
+<p>Glissez pour déplacer la carte. Faites glisser avec le bouton droit pour tourner autour du centre. Utilisez la molette ou pincez pour zoomer.</p>
+<p>Sur écran tactile, déplacez la carte avec un doigt et tournez avec deux doigts.</p>
+<p>Double-cliquez sur une icône pour centrer la zone et zoomer. Survolez un groupe pour déployer ses icônes ou touchez-le sur mobile. Touchez en dehors pour le fermer. Le centre ouvre la liste complète. Cliquez sur une entité pour voir sa fiche, puis sur « Voir en 3D » pour la cadrer.</p>
+<p>Appuyez sur / pour rechercher, Échap pour fermer et O pour revenir à l’origine.</p>
+<p>Les repères gardent une taille lisible. Les modèles sont à l’échelle de 1 m par bloc.</p>
+<a href="https://github.com/blackcancer/StarOS/tree/master/StarOS_Map" target="_blank" rel="noopener noreferrer">StarOS_Map · Blackcancer · CC BY 3.0</a></dialog>
+</main>
+<footer><strong id="system-pos"></strong><span id="foot-position"></span><span id="foot-distance"></span><span id="foot-status"></span></footer>
+<noscript>Activez JavaScript pour afficher cette carte 3D.</noscript><script src="./app.js" type="module"></script>
+</body></html>
