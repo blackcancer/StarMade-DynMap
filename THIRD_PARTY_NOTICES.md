@@ -1,19 +1,17 @@
-# Ressources et bibliothèques
+# Assets and libraries
 
-Les nouvelles icônes `public/icons/atlas-*.png` sont des créations du projet exportées par VectorCraft depuis `art/`.
+The project created the `public/icons/atlas-*.png` icons in VectorCraft and exported them from `art/`.
 
-Les autres icônes de `public/icons/` proviennent de **StarOS_Map**, par Blackcancer :
-https://github.com/blackcancer/StarOS/tree/master/StarOS_Map
-Révision 223d8d305c03fdcd5070afe9862ff3eedf6eeb1d.
-Licence : Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/).
-Les icônes sont distribuées sans modification ; leur taille et leur couleur peuvent varier à l'affichage.
-Le rendu reprend ses principes de fond spatial, marqueurs par type et navigation entre systèmes.
+The other icons in `public/icons/` come from [StarOS_Map](https://github.com/blackcancer/StarOS/tree/master/StarOS_Map) by Blackcancer, revision 223d8d305c03fdcd5070afe9862ff3eedf6eeb1d.
+They are licensed under [Creative Commons Attribution 3.0](https://creativecommons.org/licenses/by/3.0/).
+DynMap distributes these icons unchanged and may adjust their size and color at display time.
+StarOS_Map also inspired the space background, type-specific markers and navigation between systems.
 
-Les ressources servies sous `/assets/` sont lues dans l'installation StarMade configurée.
-Les atlas et shaders sous `/render-assets/` sont préparés depuis cette même installation lors de la construction. Ces ressources de jeu ne sont pas versionnées dans le dépôt ; leurs droits appartiennent à leurs auteurs.
+DynMap reads assets served under `/assets/` from the configured StarMade installation.
+The build prepares the atlases and shaders under `/render-assets/` from the same installation. The repository excludes those game assets. Their respective authors retain all rights.
 
-Three.js et StarMade-3D : MIT. StarMade-Decoder : MIT.
-Le chargeur OgreMax maintenu est inclus dans StarMade-3D. Voir le fichier THIRD_PARTY_NOTICES.md de ce paquet.
+Three.js, StarMade-3D and StarMade-Decoder use the MIT license.
+StarMade-3D includes the maintained OgreMax loader. See that package's THIRD_PARTY_NOTICES.md.
 
 ## VectorCraft icons from StarMade Logic
 
@@ -41,6 +39,6 @@ SOFTWARE.
 
 ## StarMade-DB 2.5.2
 
-StarMade-DB 2.5.2 est installé depuis npm sous licence MIT (Copyright 2024 StarMade-DB Contributors). Le verrou npm en contrôle l’intégrité. Le mod Signals reste facultatif et séparé.
+npm installs StarMade-DB 2.5.2 under the MIT license (Copyright 2024 StarMade-DB Contributors). The npm lockfile verifies package integrity. The Signals mod is optional and distributed separately.
 
-Les licences de Three.js, StarMade-3D et StarMade-Decoder sont installées par npm dans les paquets correspondants. Conserver ces notices avec les distributions dérivées.
+npm installs the Three.js, StarMade-3D and StarMade-Decoder licenses in their respective packages. Retain these notices in derivative distributions.
