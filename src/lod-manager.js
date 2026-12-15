@@ -4,10 +4,18 @@ import { createHash, randomUUID } from 'node:crypto';
 import { watch } from 'node:fs';
 import { lstat, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { blueprintModelCatalog, entityModelCatalog } from './entity-model.js';
 
-const VERSION = 'dynmap-entity-native/3-decoder2.5.1-3d1.4.1';
+const compress=promisify(gzip);
+async function stamp(filename){
+  const {dev,ino,size,mtimeNs,ctimeNs}=await lstat(filename,{bigint:true});
+  return [dev,ino,size,mtimeNs,ctimeNs].join(':');
+}
+
+const VERSION = 'dynmap-entity-native/3-decoder2.5.2-3d1.4.2';
 const LEVELS = [0, 1, 2, 4];
 const hash = value => createHash('sha256').update(value).digest('hex');
 
@@ -37,9 +45,13 @@ function runGenerator(manager,sources, definitions, recipe, runtime) {
 
 /** Watches source regions, generates immutable LOD snapshots, and serves only current revisions. */
 export class EntityLodManager {
-  constructor({ worldDir, cacheDir, budget=4*1024**3, intervalMs = 10000, resolve, runtime, definitions = [], onError = error => console.error('LOD generator:', error) }) {
+  constructor({ worldDir, cacheDir, responseBudget=64*1024**2, budget=4*1024**3, intervalMs = 10000, resolve, runtime, definitions = [], onError = error => console.error('LOD generator:', error) }) {
     this.worldDir = worldDir; this.resolve=resolve; this.runtime=runtime;
     this.definitions = definitions;
+    this.responses=new Map();
+    this.transfers=new Map();
+    this.responseBytes=0;
+    this.responseBudget=responseBudget;
     this.cacheDir = cacheDir;
     this.budget=budget;this.nextTrim=0;
     this.intervalMs = intervalMs;
@@ -90,6 +102,7 @@ export class EntityLodManager {
       for (const [key,files] of plans.files) blueprints.set(key,files);
     }
     const aliases = new Map();
+    const paletteHash=hash(JSON.stringify(this.definitions));
     for (const [kind, catalog] of [['entity', actual], ['blueprint', blueprints]]) {
       for (const [name, files] of catalog) {
         const sources = await describe(files,name.startsWith('ref-'));
@@ -103,7 +116,7 @@ export class EntityLodManager {
           }
           aliases.set(signature,name);
         }
-        const revision = hash(JSON.stringify([VERSION, hash(JSON.stringify(this.definitions)), key, sources]));
+        const revision = hash(JSON.stringify([VERSION, paletteHash, key, sources]));
         const previous = this.entries.get(key);
         const entry = previous?.revision === revision ? previous : { key, kind, name, sources, revision, status: 'pending', error: null };
         next.set(key, entry);
@@ -191,8 +204,8 @@ export class EntityLodManager {
     await mkdir(directory, { recursive: true });
     const hashes = {};
     for (const level of LEVELS) {
-      const body = JSON.stringify(levels[level]);
-      hashes[level] = hash(body);
+      const {body,digest} = levels[level];
+      hashes[level] = digest;
       const temporary = path.join(directory, `${level}.${randomUUID()}.tmp`);
       await writeFile(temporary, body, { flag: 'wx' });
       await rename(temporary, path.join(directory, `${level}.json`));
@@ -219,7 +232,50 @@ export class EntityLodManager {
     return { uids, blueprints, revisions, ready, pending, failed, links:this.links };
   }
 
-  async model(identity, level) {
+  // Only HTTP transfers are cached. Callers of model() still receive an independent mesh.
+  async transfer(entry,level,encoded,directory){
+    const file=path.join(directory,level+'.json');
+    const manifestFile=path.join(directory,'manifest.json');
+    const stamps=await Promise.all([stamp(file),stamp(manifestFile)]);
+    const key=[entry.revision,level,encoded,...stamps].join('/');
+    const cached=this.responses.get(key);
+    if(cached){
+      this.responses.delete(key);
+      this.responses.set(key,cached);
+      return cached;
+    }
+    if(this.transfers.has(key))return this.transfers.get(key);
+    const pending=this.encode(entry,level,encoded,file,manifestFile);
+    this.transfers.set(key,pending);
+    try{
+      const value=await pending;
+      const size=value.bytes.length;
+      if(size<=this.responseBudget){
+        while(this.responseBytes+size>this.responseBudget){
+          const oldest=this.responses.keys().next().value;
+          this.responseBytes-=this.responses.get(oldest).bytes.length;
+          this.responses.delete(oldest);
+        }
+        this.responses.set(key,value);
+        this.responseBytes+=size;
+      }
+      return value;
+    }finally{this.transfers.delete(key);}
+  }
+
+  async encode(entry,level,encoded,file,manifestFile){
+    const manifest=JSON.parse(await readFile(manifestFile,'utf8'));
+    const mesh=await readFile(file);
+    if(manifest.revision!==entry.revision || hash(mesh)!==manifest.hashes[level])throw Error('Invalid model snapshot');
+    // The generator already serialized the mesh. Keep its verified JSON byte for byte.
+    const source=entry.name.startsWith('terrain:')?'procedural':entry.kind;
+    const prefix=JSON.stringify({source,level,revision:entry.revision}).slice(0,-1)+',"mesh":';
+    const bytes=Buffer.concat([Buffer.from(prefix),mesh,Buffer.from('}')]);
+    if(encoded && bytes.length>1024)return {bytes:await compress(bytes),compressed:true};
+    return {bytes,compressed:false};
+  }
+
+  async model(identity, level, encoded) {
     if (!LEVELS.includes(level)) throw new RangeError('Invalid LOD level');
     const actual = this.entries.get(`entity:${identity.uid}`);
     const blueprint = this.links ? this.links[identity.uid] : npcPlan(identity);
@@ -229,10 +285,9 @@ export class EntityLodManager {
     if (entry.status !== 'ready') return { status: 202, body: { status: 'generating', revision: entry.revision } };
     try {
       const directory = this.cachePath(entry);
-      const manifest = JSON.parse(await readFile(path.join(directory, 'manifest.json'), 'utf8'));
-      const bytes = await readFile(path.join(directory, `${level}.json`));
-      if (manifest.revision !== entry.revision || hash(bytes) !== manifest.hashes[level]) throw new Error('LOD cache is stale or corrupt');
-      return { status: 200, body: { source: entry.name.startsWith('terrain:') ? 'procedural' : entry.kind, level, revision: entry.revision, mesh: JSON.parse(bytes.toString()) } };
+      if(encoded!==undefined)return {status:200,...await this.transfer(entry,level,encoded,directory)};
+      const value=await this.encode(entry,level,false,path.join(directory,level+'.json'),path.join(directory,'manifest.json'));
+      return {status:200,body:JSON.parse(value.bytes.toString())};
     } catch (error) {
       entry.status = 'pending'; this.enqueue(entry.key);
       return { status: 202, body: { status: 'generating', revision: entry.revision } };

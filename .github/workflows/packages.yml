@@ -5,28 +5,29 @@ permissions:
   contents: read
 jobs:
   publish:
-    if: github.repository == 'blackcancer/StarMade-DynMap' && github.ref == 'refs/tags/v1.0.0'
+    if: github.repository == 'blackcancer/StarMade-DynMap' && github.ref == 'refs/tags/v1.1.0'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+          package-manager-cache: false
           registry-url: https://npm.pkg.github.com
       - name: Pack and check the distribution
         run: |
           npm pkg set name=@blackcancer/starmade-dynmap
           node -e 'const f="npm-shrinkwrap.json",p=require("./"+f);p.name=p.packages[""].name=require("./package.json").name;require("fs").writeFileSync(f,JSON.stringify(p,null,2)+"\n")'
           npm pack --ignore-scripts --json > "$RUNNER_TEMP/pack.json"
-          node -e 'const [p]=require(process.argv[1]);require("node:assert/strict").deepEqual([p.name,p.version,p.files.length],["@blackcancer/starmade-dynmap","1.0.0",92])' "$RUNNER_TEMP/pack.json"
-          sha256sum blackcancer-starmade-dynmap-1.0.0.tgz
+          node -e 'const [p]=require(process.argv[1]);require("node:assert/strict").deepEqual([p.name,p.version,p.files.length],["@blackcancer/starmade-dynmap","1.1.0",93])' "$RUNNER_TEMP/pack.json"
+          sha256sum blackcancer-starmade-dynmap-1.1.0.tgz
       - name: Publish to GitHub Packages
-        run: npm publish blackcancer-starmade-dynmap-1.0.0.tgz --access public --ignore-scripts --registry=https://npm.pkg.github.com
+        run: npm publish blackcancer-starmade-dynmap-1.1.0.tgz --access public --ignore-scripts --registry=https://npm.pkg.github.com
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

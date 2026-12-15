@@ -1,6 +1,6 @@
 {
   "name": "starmade-dynmap",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "start": "node scripts/start-release.js",
@@ -9,12 +9,12 @@
     "build:release": "node scripts/build-release.js"
   },
   "engines": {
-    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+    "node": "^24.15.0"
   },
   "dependencies": {
-    "starmade-3d": "1.4.1",
-    "starmade-db": "2.5.0",
-    "starmade-decoder": "2.5.1",
+    "starmade-3d": "1.4.2",
+    "starmade-db": "2.5.2",
+    "starmade-decoder": "2.5.2",
     "three": "0.164.1"
   },
   "devDependencies": {
@@ -61,6 +61,7 @@
     "scripts",
     "CHANGELOG.md",
     "THIRD_PARTY_NOTICES.md",
-    "npm-shrinkwrap.json"
+    "npm-shrinkwrap.json",
+    ".nvmrc"
   ]
 }

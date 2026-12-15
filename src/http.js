@@ -30,11 +30,13 @@ const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 's
 export function createMapServer(data, lod, config, assets, adminKey = '', authenticate=starAuth(), generateTerrain) {
   const publicDir = config.publicDir;
   const server = createServer(async (request, response) => {
-    const send = async (status, body, type = 'application/json; charset=utf-8', cache = 'no-store') => {
-      let bytes = Buffer.from(type.startsWith('application/json') ? JSON.stringify(body) : body);
+    const gzipAccepted=/\bgzip\b/.test(request.headers['accept-encoding'] ?? '');
+    const send = async (status, body, type = 'application/json; charset=utf-8', cache = 'no-store', transfer) => {
+      let bytes = transfer?.bytes ?? Buffer.from(type.startsWith('application/json') ? JSON.stringify(body) : body);
       const headers = { 'content-type': type, 'cache-control': cache, 'x-content-type-options': 'nosniff',
         "content-security-policy": config.embedded ? csp.replace("frame-ancestors 'none'","frame-ancestors 'self'") : csp, 'referrer-policy': 'no-referrer', vary: 'Accept-Encoding' };
-      if (bytes.length > 1024 && /\bgzip\b/.test(request.headers['accept-encoding'] ?? '') && !type.startsWith('image/')) {
+      if(transfer?.compressed)headers['content-encoding']='gzip';
+      else if (bytes.length > 1024 && gzipAccepted && !type.startsWith('image/')) {
         bytes = await compress(bytes); headers['content-encoding'] = 'gzip';
       }
       headers['content-length'] = bytes.length;
@@ -142,8 +144,8 @@ export function createMapServer(data, lod, config, assets, adminKey = '', authen
       if (model) {
         const identity = player ? await data.entity(model[1]) : await data.modelIdentity(model[1]);
         if (!identity || !published(identity) || (!admin&&data.tracking?.hidden(model[1],identity.uid))) return send(404, { error: 'Entity not found' });
-        const result = await lod.model(identity, Number(url.searchParams.get('level') ?? 4));
-        return send(result.status, result.body);
+        const result = await lod.model(identity, Number(url.searchParams.get('level') ?? 4),gzipAccepted);
+        return send(result.status,result.body,undefined,undefined,result);
       }
       if (url.pathname === '/api/map' || url.pathname === '/api/terrain') {
         const view=parseViewport(url.searchParams);

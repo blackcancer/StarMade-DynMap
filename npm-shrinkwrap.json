@@ -1,17 +1,17 @@
 {
   "name": "starmade-dynmap",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "starmade-dynmap",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "license": "MIT",
       "dependencies": {
-        "starmade-3d": "1.4.1",
-        "starmade-db": "2.5.0",
-        "starmade-decoder": "2.5.1",
+        "starmade-3d": "1.4.2",
+        "starmade-db": "2.5.2",
+        "starmade-decoder": "2.5.2",
         "three": "0.164.1"
       },
       "devDependencies": {
@@ -20,7 +20,7 @@
         "playwright": "1.63.0"
       },
       "engines": {
-        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+        "node": "^24.15.0"
       }
     },
     "node_modules/@bcoe/v8-coverage": {
@@ -1162,15 +1162,15 @@
       }
     },
     "node_modules/starmade-3d": {
-      "version": "1.4.1",
-      "resolved": "https://registry.npmjs.org/starmade-3d/-/starmade-3d-1.4.1.tgz",
-      "integrity": "sha512-aUxjXRmzOTHWQrvAx11ZnQigcyg1tWsGmHRsVHSDnLaXgIqsXx8CVOrtd481dg2eisyepmdQuQNykLXfUZT8Ww==",
+      "version": "1.4.2",
+      "resolved": "https://registry.npmjs.org/starmade-3d/-/starmade-3d-1.4.2.tgz",
+      "integrity": "sha512-bOsnhCCWUJA6y5DwwJ+M2pENqSS6GYxPtRwFs/TGKDnWM8OaZWBapUJUNbJquLocyRFVFX4oDZg1byxFWGAYvQ==",
       "license": "MIT",
       "engines": {
-        "node": ">=22.16.0"
+        "node": ">=24.0.0"
       },
       "peerDependencies": {
-        "starmade-decoder": "^2.5.1",
+        "starmade-decoder": "^2.5.2",
         "three": "^0.164.1"
       },
       "peerDependenciesMeta": {
@@ -1180,9 +1180,9 @@
       }
     },
     "node_modules/starmade-db": {
-      "version": "2.5.0",
-      "resolved": "https://registry.npmjs.org/starmade-db/-/starmade-db-2.5.0.tgz",
-      "integrity": "sha512-ZZ1qG665mdxh5wy1MqQEwnQJxKJJYKg/bhKx/e38fq/DPCISbCtKJ4RA46l0WaKmvCIWfTUzDxYdIfAfBI4XGg==",
+      "version": "2.5.2",
+      "resolved": "https://registry.npmjs.org/starmade-db/-/starmade-db-2.5.2.tgz",
+      "integrity": "sha512-FPRNbLNFoN0i7NuYrfY4KELPlzqKSA3Uw088D7+ERehxMFd1JrHebID6XYxlJsPAAdtOzLjTi+xMOJSC1/3XTg==",
       "bundleDependencies": [
         "nodejs-jdbc",
         "starmade-decoder",
@@ -1191,14 +1191,14 @@
       "license": "MIT",
       "dependencies": {
         "nodejs-jdbc": "^0.1.5",
-        "starmade-decoder": "2.5.1",
+        "starmade-decoder": "2.5.2",
         "winston": "^3.17.0"
       },
       "bin": {
         "starmade-db": "scripts/starmade-db.mjs"
       },
       "engines": {
-        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+        "node": "^24.15.0"
       }
     },
     "node_modules/starmade-db/node_modules/@colors/colors": {
@@ -1616,7 +1616,7 @@
       }
     },
     "node_modules/starmade-db/node_modules/starmade-decoder": {
-      "version": "2.5.1",
+      "version": "2.5.2",
       "inBundle": true,
       "license": "MIT",
       "dependencies": {
@@ -1891,9 +1891,9 @@
       "license": "MIT"
     },
     "node_modules/starmade-decoder": {
-      "version": "2.5.1",
-      "resolved": "https://registry.npmjs.org/starmade-decoder/-/starmade-decoder-2.5.1.tgz",
-      "integrity": "sha512-5Sb2BCJmXCDKTcJimwijyzjyZtUG/oiTqMpma7y5BiZrLdr2GG7PIX3lUzGiJND+I8JO3QhsSpwv43UG+PzyyQ==",
+      "version": "2.5.2",
+      "resolved": "https://registry.npmjs.org/starmade-decoder/-/starmade-decoder-2.5.2.tgz",
+      "integrity": "sha512-7p3KGhOiiWdlCvRLmMJ7fhwxvgRwuSxKeGSYiCXR+Gub2OMv5MHoFp93C90IzsmIPUoMQ1LCgkLrqYT2LP2dbA==",
       "license": "MIT",
       "dependencies": {
         "adm-zip": "^0.6.1",

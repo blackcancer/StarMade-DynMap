@@ -16,7 +16,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createStarMadeBlueprintLodScene } from 'starmade-3d';
 import {createSight} from './sight.js';
 import {star} from './stars.js';
-import { groupMarkers, category, coordinateKey, systemOf, entityPosition, modelIdentity, displayLevel, groupingRadius, physicalSpan, metresToSectors, projectedSpan } from '../src/map-view.js';
+import { markerGroups, screenGrid, category, coordinateKey, systemOf, entityPosition, modelIdentity, displayLevel, groupingRadius, physicalSpan, metresToSectors, projectedSpan } from '../src/map-view.js';
 import { createNativeEntityView } from './native-view.js';
 import { ModelQueue } from '../src/model-queue.js';
 export { entityPosition, category, coordinateKey, systemOf, factionName, typeName, summarizeSystem, needsMapWindow, mergeMapWindow } from '../src/map-view.js';
@@ -170,12 +170,14 @@ export class GalaxyScene {
     }
     return null;
   }
+  groupContacts = markerGroups();
   drawContacts(points) {
     const distance=this.camera.position.distanceTo(this.controls.target);
     const radius = groupingRadius(distance)*this.clusterScale;
-    const groups = groupMarkers(points.filter(p=>!p.entity.lastSeen), radius, this.selected?.id);
+    const groups = this.groupContacts(points.filter(p=>!p.entity.lastSeen), radius, this.selected?.id);
     for(const point of points)if(point.entity.lastSeen&&point.inView)groups.push([point]);
-    const placed = [];
+    const placed = [], grid = screenGrid();
+    const width=this.container.clientWidth,height=this.container.clientHeight;
     const keep = new Set();
     for (const group of groups) {
       const anchor = group.find(item => item.inView);
@@ -188,19 +190,19 @@ export class GalaxyScene {
       const prior=this.contacts.get(id);
       // Reuse a free offset while neighbours overlap, avoiding a different
       // slot for every small change in camera angle or zoom.
-      if(prior?.offset && placed.some(p=>Math.hypot(x-p.x,y-p.y)<46)){
+      if(prior?.offset && grid.near(x,y,46)){
         x+=prior.offset.x;
         y+=prior.offset.y;
-        if(x<20 || x>this.container.clientWidth-26 || y<26 || y>this.container.clientHeight-20){
+        if(x<20 || x>width-26 || y<26 || y>height-20){
           x=anchor.px;y=anchor.py;
         }
       }
-      for (let i=1; i<=96 && placed.some(p=>Math.hypot(x-p.x,y-p.y)<42); i++) {
+      for (let i=1; i<=96 && grid.near(x,y,42); i++) {
         const radius = 43 * Math.ceil(i/8);
-        x = Math.min(this.container.clientWidth-26,Math.max(20,anchor.px+radius*Math.cos(i*2.4)));
-        y = Math.min(this.container.clientHeight-20,Math.max(26,anchor.py+radius*Math.sin(i*2.4)));
+        x = Math.min(width-26,Math.max(20,anchor.px+radius*Math.cos(i*2.4)));
+        y = Math.min(height-20,Math.max(26,anchor.py+radius*Math.sin(i*2.4)));
       }
-      placed.push({x,y});
+      placed.push({x,y}); grid.add(x,y);
       const selected = id === this.selected?.id;
       keep.add(id);
       let button = this.contacts.get(id);
@@ -222,19 +224,23 @@ export class GalaxyScene {
         this.labelLayer.append(button);
       }
       button.group = group;
-      button.dataset.members = group.map(item => item.id).sort().join(',');
+      const members=group.map(item=>item.id).sort().join(',');
+      if(button.dataset.members!==members)button.dataset.members=members;
       if(this.ring.anchor===button && this.ring.members!==button.dataset.members)this.ring.close();
       button.offset=x===anchor.px && y===anchor.py?null:{x:x-anchor.px,y:y-anchor.py};
       if(this.ring.anchor===button){x=button.point.x;y=button.point.y;}
       button.point={x,y};
       const kind = category(entity);
-      button.className = 'contact ' + kind + (entity.predicted?' predicted':'') + (entity.type===16?' stellar':'') + (selected ? ' focused' : '')+(this.ring.anchor===button?' expanded':'');
+      const classes = 'contact ' + kind + (entity.predicted?' predicted':'') + (entity.type===16?' stellar':'') + (selected ? ' focused' : '')+(this.ring.anchor===button?' expanded':'')+(entity.lastSeen?' last-seen':'');
+      if(button.className!==classes)button.className=classes;
       button.style.transform = 'translate(-50%, -50%) translate(' + x + 'px,' + y + 'px)';
       const name = group.length > 1 ? group.length + (document.documentElement.lang==='en'?' entities':' entités') : entity.name || entity.uid || 'Entité';
-      button.classList.toggle('last-seen',!!entity.lastSeen);
-      button.setAttribute('aria-label', entity.lastSeen?name+(document.documentElement.lang==='en'?' · Last known position':' · Dernière position connue'):name);
-      button.dataset.size = group.length;
-      if(this.names && group.length===1)button.dataset.name=name;else delete button.dataset.name;
+      const label=entity.lastSeen?name+(document.documentElement.lang==='en'?' · Last known position':' · Dernière position connue'):name;
+      if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);
+      if(button.dataset.size!==String(group.length))button.dataset.size=group.length;
+      if(this.names && group.length===1){
+        if(button.dataset.name!==name)button.dataset.name=name;
+      }else if(button.dataset.name!==undefined)delete button.dataset.name;
       const signature = kind + ':' + group.length;
       if (button.dataset.symbol !== signature) {
         button.dataset.symbol = signature;

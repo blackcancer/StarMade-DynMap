@@ -39,8 +39,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## StarMade-DB 2.5.0
+## StarMade-DB 2.5.2
 
-StarMade-DB 2.5.0 est installé depuis npm sous licence MIT (Copyright 2024 StarMade-DB Contributors). Le verrou npm en contrôle l’intégrité. Le mod Signals reste facultatif et séparé.
+StarMade-DB 2.5.2 est installé depuis npm sous licence MIT (Copyright 2024 StarMade-DB Contributors). Le verrou npm en contrôle l’intégrité. Le mod Signals reste facultatif et séparé.
 
 Les licences de Three.js, StarMade-3D et StarMade-Decoder sont installées par npm dans les paquets correspondants. Conserver ces notices avec les distributions dérivées.

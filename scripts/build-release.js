@@ -30,7 +30,7 @@ for (const [source, destination] of [[sdkRoot, db], [decoderSource, decoder]]) {
 }
 await mkdir(path.join(db,'node_modules'));
 await symlink(decoder,path.join(db,'node_modules/starmade-decoder'));
-// DB 2.5.0 bundles JDBC and Decoder with their own locked dependency trees.
+// DB bundles JDBC and Decoder with their own locked dependency trees.
 await cp(path.join(decoderSource,'node_modules'),path.join(decoder,'node_modules'),{recursive:true,filter:file=>path.basename(file)!=='.bin'});
 for(const name of await readdir(dependencies)){
   if(['.bin','java','starmade-decoder'].includes(name))continue;
@@ -44,7 +44,7 @@ execFileSync(process.execPath, ['-e', 'require(process.argv[1]);process.exit(0)'
 await mkdir(path.join(output, 'runtime'));
 await cp(process.execPath, path.join(output, 'runtime/node')); await chmod(path.join(output, 'runtime/node'), 0o755);
 await build({ entryPoints: { main: 'bin/start.js', integration:'bin/integration.js', 'tracking-worker':'src/tracking-worker.js', 'lod-generator-worker': 'src/lod-generator-worker.js' },
-  outdir: output, bundle: true, platform: 'node', format: 'esm', target: 'node22', packages: 'bundle',
+  outdir: output, bundle: true, platform: 'node', format: 'esm', target: 'node24', packages: 'bundle',
   plugins: [{ name: 'native-jdbc', setup(builder) {
     builder.onResolve({filter:/starmade-db\/dist\/sdk\//},args=>({path:path.join(db,'dist/sdk',path.basename(args.path))}));
     builder.onResolve({ filter: /^starmade-db\/core$/ }, () => ({ path: path.join(db, 'dist/core/index.js'), external: true }));
@@ -65,5 +65,5 @@ for (const name of await readdir(path.join(output,'public/render-assets'))) file
 for (const name of await readdir('public/icons')) files.push('public/icons/' + name);
 const manifest = {};
 for (const name of files) manifest[name] = digest.createHash('sha256').update(await readFile(path.join(output, name))).digest('hex');
-await writeFile(path.join(output, 'release.json'), JSON.stringify({ version: '1.0.0', builtAt: new Date().toISOString(), files: manifest }, null, 2) + '\n');
+await writeFile(path.join(output, 'release.json'), JSON.stringify({ version: '1.1.0', builtAt: new Date().toISOString(), files: manifest }, null, 2) + '\n');
 console.log(output);

@@ -77,19 +77,82 @@ export function displayLevel(distance, pixels, previous, iconVisible) {
   return level;
 }
 
-/** Group in world coordinates before projection. Keep selection independently clickable. */
-export function groupMarkers(points, spacing, selected = null) {
-  const groups = [];
-  let focus;
-  for (const point of points) {
-    if (point.id === selected) {
-      focus = point;
-      continue;
-    }
-    const group = groups.find(([anchor]) => Math.hypot(anchor.x - point.x, anchor.y - point.y, (anchor.z ?? 0) - (point.z ?? 0)) < spacing);
-    if (group) group.push(point);
-    else groups.push([point]);
+/** A cell spans two radii. Only the half-cell nearest each boundary can overlap it. */
+function buckets() {
+  const cells=new Map();
+  function add(key,item){
+    const bin=cells.get(key);
+    if(bin)bin.push(item);
+    else cells.set(key,[item]);
   }
-  if (focus) groups.unshift([focus]);
+  return {cells,add};
+}
+
+// Hash collisions only add candidates. Distances below always use the original coordinates.
+const cellKey=(x,y,z)=>Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(z,83492791);
+function membership(points,spacing,selected){
+  const {cells,add}=buckets();
+  const groups=[];
+  const width=spacing>0?spacing*2:1;
+  let focus;
+  for(let i=0;i<points.length;i++){
+    const p=points[i];
+    if(p.id===selected){focus=[i];continue;}
+    const z=p.z??0;
+    const x0=Math.floor(p.x/width-.5),y0=Math.floor(p.y/width-.5),z0=Math.floor(z/width-.5);
+    let first=i,match;
+    for(let n=0;n<8;n++){
+      const bin=cells.get(cellKey(x0+(n&1),y0+((n>>1)&1),z0+(n>>2)));
+      if(!bin)continue;
+      for(const group of bin){
+        if(group[0]>=first)break;
+        const a=points[group[0]];
+        if(Math.hypot(a.x-p.x,a.y-p.y,(a.z??0)-z)<spacing){
+          first=group[0];match=group;break;
+        }
+      }
+    }
+    if(match)match.push(i);
+    else{
+      const group=[i];
+      groups.push(group);
+      add(cellKey(Math.floor(p.x/width),Math.floor(p.y/width),Math.floor(z/width)),group);
+    }
+  }
+  if(focus)groups.unshift(focus);
   return groups;
+}
+
+/** Keep only world membership between frames. Screen positions and in-view anchors change every frame. */
+export function markerGroups(){
+  let previous=[],radius,focus,groups;
+  return (points,spacing,selected=null)=>{
+    if(radius!==spacing || focus!==selected || previous.length!==points.length ||
+       points.some((p,i)=>p.id!==previous[i].id || p.x!==previous[i].x || p.y!==previous[i].y || p.z!==previous[i].z)){
+      groups=membership(points,spacing,selected);
+      previous=points.map(({id,x,y,z})=>({id,x,y,z}));
+      radius=spacing;focus=selected;
+    }
+    return groups.map(group=>group.map(i=>points[i]));
+  };
+}
+
+export function groupMarkers(points,spacing,selected=null){
+  return membership(points,spacing,selected).map(group=>group.map(i=>points[i]));
+}
+
+/** Index already placed buttons. The largest collision radius is 46 CSS pixels. */
+export function screenGrid(){
+  const {cells,add}=buckets();
+  return {
+    add(x,y){add(cellKey(Math.floor(x/92),Math.floor(y/92),0),{x,y});},
+    near(x,y,radius){
+      const left=Math.floor(x/92-.5),top=Math.floor(y/92-.5);
+      for(let n=0;n<4;n++){
+        const bin=cells.get(cellKey(left+(n&1),top+(n>>1),0));
+        if(bin && bin.some(p=>Math.hypot(x-p.x,y-p.y)<radius))return true;
+      }
+      return false;
+    }
+  };
 }
