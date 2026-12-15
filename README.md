@@ -1,4 +1,4 @@
-# StarMade DynMap v1.1.1
+# StarMade DynMap v1.1.2
 
 StarMade DynMap is a standalone 3D map for a StarMade server. Build this source archive on the target machine. You can run it without StarMade-Admin or a checkout of any other repository.
 
@@ -6,7 +6,7 @@ StarMade DynMap is a standalone 3D map for a StarMade server. Build this source 
 
 Use Linux x86-64, Node.js 24.x (minimum 24.15.0, tested with 24.24.0), npm, the Node.js headers, a full JDK 24, Python 3, make, g++, ImageMagick 7 (`magick`) and unzip. The first `npm ci` needs access to the npm registry. Run the service as an unprivileged user with read access to the game, its libraries and the world, and write access to the map directory.
 
-Before extracting the archive, run `sha256sum -c StarMade-DynMap-v1.1.1.tar.gz.sha256`. Extract the map outside the game directory. From the extracted directory, set up the JDK and create a local configuration file.
+Before extracting the archive, run `sha256sum -c StarMade-DynMap-v1.1.2.tar.gz.sha256`. Extract the map outside the game directory. From the extracted directory, set up the JDK and create a local configuration file.
 
 ```sh
 # If you use nvm, run nvm install and then nvm use from the project root.
@@ -25,9 +25,9 @@ In `config/local.json`, set `game.directory` to the directory containing `StarMa
 npm ci
 npm run build:assets -- config/local.json
 npm run build:client
-npm run build:release -- var/releases/v1.1.1 config/local.json
-node scripts/verify-release.js var/releases/v1.1.1
-ln -s releases/v1.1.1 var/current
+npm run build:release -- var/releases/v1.1.2 config/local.json
+node scripts/verify-release.js var/releases/v1.1.2
+ln -s releases/v1.1.2 var/current
 npm start
 ```
 
@@ -51,11 +51,11 @@ The original code is available under the [MIT license](LICENSE). See the [third-
 
 ## Installing from a package
 
-Download `starmade-dynmap-1.1.1.tgz` and its SHA-256 checksum from the [GitHub release](https://github.com/blackcancer/StarMade-DynMap/releases/tag/v1.1.1). Place both files in an empty directory, then verify and extract the package.
+Download `starmade-dynmap-1.1.2.tgz` and its SHA-256 checksum from the [GitHub release](https://github.com/blackcancer/StarMade-DynMap/releases/tag/v1.1.2). Place both files in an empty directory, then verify and extract the package.
 
 ```sh
-sha256sum -c starmade-dynmap-1.1.1.tgz.sha256
-tar -xzf starmade-dynmap-1.1.1.tgz
+sha256sum -c starmade-dynmap-1.1.2.tgz.sha256
+tar -xzf starmade-dynmap-1.1.2.tgz
 cd package
 ```
 

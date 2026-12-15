@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- The standalone archive and npm package now include installation instructions, the changelog and third-party notices in English.
+
 ## 1.1.1
 
 - Restored corner block and rail orientations in legacy SMD3 v2 blueprints. The server now sends shared vertex data only once for both 3D rendering attributes.

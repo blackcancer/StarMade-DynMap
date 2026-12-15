@@ -65,5 +65,5 @@ for (const name of await readdir(path.join(output,'public/render-assets'))) file
 for (const name of await readdir('public/icons')) files.push('public/icons/' + name);
 const manifest = {};
 for (const name of files) manifest[name] = digest.createHash('sha256').update(await readFile(path.join(output, name))).digest('hex');
-await writeFile(path.join(output, 'release.json'), JSON.stringify({ version: '1.1.1', builtAt: new Date().toISOString(), files: manifest }, null, 2) + '\n');
+await writeFile(path.join(output, 'release.json'), JSON.stringify({ version: '1.1.2', builtAt: new Date().toISOString(), files: manifest }, null, 2) + '\n');
 console.log(output);

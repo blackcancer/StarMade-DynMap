@@ -5,7 +5,7 @@ permissions:
   contents: read
 jobs:
   publish:
-    if: github.repository == 'blackcancer/StarMade-DynMap' && github.ref == 'refs/tags/v1.1.1'
+    if: github.repository == 'blackcancer/StarMade-DynMap' && github.ref == 'refs/tags/v1.1.2'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -25,9 +25,9 @@ jobs:
           npm pkg set name=@blackcancer/starmade-dynmap
           node -e 'const f="npm-shrinkwrap.json",p=require("./"+f);p.name=p.packages[""].name=require("./package.json").name;require("fs").writeFileSync(f,JSON.stringify(p,null,2)+"\n")'
           npm pack --ignore-scripts --json > "$RUNNER_TEMP/pack.json"
-          node -e 'const [p]=require(process.argv[1]);require("node:assert/strict").deepEqual([p.name,p.version,p.files.length],["@blackcancer/starmade-dynmap","1.1.1",93])' "$RUNNER_TEMP/pack.json"
-          sha256sum blackcancer-starmade-dynmap-1.1.1.tgz
+          node -e 'const [p]=require(process.argv[1]);require("node:assert/strict").deepEqual([p.name,p.version,p.files.length],["@blackcancer/starmade-dynmap","1.1.2",93])' "$RUNNER_TEMP/pack.json"
+          sha256sum blackcancer-starmade-dynmap-1.1.2.tgz
       - name: Publish to GitHub Packages
-        run: npm publish blackcancer-starmade-dynmap-1.1.1.tgz --access public --ignore-scripts --registry=https://npm.pkg.github.com
+        run: npm publish blackcancer-starmade-dynmap-1.1.2.tgz --access public --ignore-scripts --registry=https://npm.pkg.github.com
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
