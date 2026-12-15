@@ -6,7 +6,6 @@ import {ui} from './languages.js';
 const $=s=>document.querySelector(s);
 const xyz=p=>[p.x,p.y,p.z].join(' / ');
 const activePlayer=api=>api.session.role==='player'&&!api.isAdmin();
-const text=(fr,en)=>document.documentElement.lang==='en'?en:fr;
 
 export function navigationTools(api,{sheet,close,name,button,notice,transit}){
   const {scene,state,config,route}=api;
@@ -57,8 +56,8 @@ export function navigationTools(api,{sheet,close,name,button,notice,transit}){
     index=result.index;
     const target=next?xyz(next)+' · '+km(result.distance):'';
     const status=transit.unavailable()?ui('Réseau indisponible'):result.waiting?ui('En attente de la position en direct'):result.arrived?ui('Destination atteinte'):
-      text('Étape ','Stop ')+(index+1)+' / '+route.length+' · '+km(result.remaining)+text(' à vol d’oiseau',' straight-line')+
-      (result.jumps?' · '+result.jumps+text(' saut(s) vers cette étape',' jump(s) to this stop'):text(' · Saut non calculé',' · Jump not calculated'));
+      ui('Étape ')+(index+1)+' / '+route.length+' · '+km(result.remaining)+ui(' à vol d’oiseau')+
+      (result.jumps?' · '+result.jumps+ui(' saut(s) vers cette étape'):ui(' · Saut non calculé'));
     $('#guide-info').textContent=status;
     const link=next&&transitAt([me,next],1,options.links);
     step.textContent=(link?transit.title(link):result.jumps?ui('Prochain saut'):ui('Étape'))+' → '+target;

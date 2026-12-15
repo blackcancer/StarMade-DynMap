@@ -49,8 +49,7 @@ function showMarker(p){
     default:return state.filter!=='all'||nearCenter(p,16);
   }
 }
-const tr=(fr,en)=>document.documentElement.lang==='en'?en:fr;
-const playerState=e=>e.live?tr('En ligne','Online'):tr('Position sauvegardée','Saved position');
+const playerState=e=>e.live?ui('En ligne'):ui('Position sauvegardée');
 const visible = entity => (state.filter!=='player'||$('#player-state').value==='all'||Boolean(entity.live)===($('#player-state').value==='live'))&&(state.filter === 'all' || category(entity) === state.filter) && (!desk||desk.matches(entity));
 
 async function json(url) {
@@ -95,7 +94,7 @@ function showGroup(items) {
   scene.setSelected(null);
   scene.selectedSystem = null;
   openDetail();
-  $('#detail-content').innerHTML = `<span class="eyebrow">Sur la carte</span><h2>${items.length}${tr(' repères proches',' nearby markers')}</h2>` + items.sort((a,b)=>distance(a)-distance(b)).map(row).join('');
+  $('#detail-content').innerHTML = `<span class="eyebrow">Sur la carte</span><h2>${items.length}${ui(' repères proches')}</h2>` + items.sort((a,b)=>distance(a)-distance(b)).map(row).join('');
   position();
 }
 function sidebar(open) {
@@ -103,7 +102,7 @@ function sidebar(open) {
   $('#toggle-sidebar').setAttribute('aria-expanded',String(open));
 }
 const listRows=new Map();
-const lastKnown=e=>document.documentElement.lang==='en'?'Last known position':'Dernière position connue';
+const lastKnown=e=>ui('Dernière position connue');
 const displayName=e=>e.name||e.uid||typeName(e);
 function paintRow(node){
   const {entity,d}=node.record;
@@ -129,7 +128,7 @@ function renderList(items){
     String(a.entity.id).localeCompare(String(b.entity.id)));
   const confirmed=rows.filter(r=>!r.entity.predicted).length;
   $('#count').textContent=String(confirmed);
-  $('#predicted-count').textContent=rows.length>confirmed?' + '+(rows.length-confirmed)+tr(' prévus',' predicted'):'';
+  $('#predicted-count').textContent=rows.length>confirmed?' + '+(rows.length-confirmed)+ui(' prévus'):'';
   const oldTop=list.scrollTop,first=list.firstElementChild;
   const anchor=oldTop>0 && first?.offsetHeight ? list.children[Math.floor(oldTop/first.offsetHeight)] : null;
   const offset=anchor?.offsetTop;
@@ -148,7 +147,7 @@ function renderList(items){
       node=document.createElement('button');
       node.dataset.id=entity.id;
       if(entity.predicted){
-        node.setAttribute('aria-label',displayName(entity)+tr(' · Prévision · ',' · Forecast · ')+entity.x+' / '+entity.y+' / '+entity.z);
+        node.setAttribute('aria-label',displayName(entity)+ui(' · Prévision · ')+entity.x+' / '+entity.y+' / '+entity.z);
         forecastRows.observe(node);
       }
       listRows.set(entity.id,node);
@@ -190,7 +189,7 @@ function systemDetails() {
   const summary = summarizeSystem(system, state.entities, state.sectors);
   const plans=state.predictions.filter(p=>coordinateKey(systemOf(p))===coordinateKey(system));
   const predictedCount=kind=>plans.filter(p=>category(p)===kind).length;
-  $('#detail-content').innerHTML = `<span class="eyebrow">SYSTÈME STELLAIRE</span><h2>${html(system.name || `${system.x} / ${system.y} / ${system.z}`)}</h2><span class="badge">16 × 16 × 16 secteurs</span><div class="stat-grid"><span><strong>${summary.count}</strong>Entités enregistrées</span><span><strong>${summary.sectors}</strong>Secteurs enregistrés</span><span><strong>${summary.counts.ship}</strong>Vaisseaux</span><span><strong>${summary.counts.station}</strong>Stations</span><span><strong>${summary.counts.planet}</strong>Planètes</span><span><strong>${summary.counts.asteroid}</strong>Astéroïdes</span><span><strong>${summary.counts.player}</strong>Joueurs</span></div><dl>${forecastNames[system.type]?`<dt>Astre central</dt><dd>${forecastNames[system.type]}${system.stars?.map(p=>'<br>'+p.x+' / '+p.y+' / '+p.z).join('')??''}</dd>`:''}<dt>Plage de secteurs</dt><dd>${['x', 'y', 'z'].map(axis => `${axis.toUpperCase()} ${system[axis] * 16} → ${system[axis] * 16 + 15}`).join('<br>')}</dd><dt>Factions présentes</dt><dd>${summary.factions.map(value => html(factionName(value))).join('<br>') || 'Aucune entité enregistrée'}</dd>${Number.isInteger(system.faction) ? `<dt>Faction propriétaire du système</dt><dd>${html(ownerLabel(system))}</dd>` : ''}</dl>${plans.length && $('#predictions input').checked?`<h3>Prévisions dans la zone</h3><p>${predictedCount('planet')}${tr(' planète(s) · ',' planets · ')}${predictedCount('station')} station(s) · ${predictedCount('asteroid')}${tr(' champ(s) d’astéroïdes',' asteroid fields')}</p>`:""}<p>Les compteurs portent sur les données enregistrées en base. Un secteur sans fiche peut être inexploré.</p><div class="source-note">Sélectionnez une entité dans la carte ou la liste pour l’inspecter.</div>`;
+  $('#detail-content').innerHTML = `<span class="eyebrow">SYSTÈME STELLAIRE</span><h2>${html(system.name || `${system.x} / ${system.y} / ${system.z}`)}</h2><span class="badge">16 × 16 × 16 secteurs</span><div class="stat-grid"><span><strong>${summary.count}</strong>Entités enregistrées</span><span><strong>${summary.sectors}</strong>Secteurs enregistrés</span><span><strong>${summary.counts.ship}</strong>Vaisseaux</span><span><strong>${summary.counts.station}</strong>Stations</span><span><strong>${summary.counts.planet}</strong>Planètes</span><span><strong>${summary.counts.asteroid}</strong>Astéroïdes</span><span><strong>${summary.counts.player}</strong>Joueurs</span></div><dl>${forecastNames[system.type]?`<dt>Astre central</dt><dd>${forecastNames[system.type]}${system.stars?.map(p=>'<br>'+p.x+' / '+p.y+' / '+p.z).join('')??''}</dd>`:''}<dt>Plage de secteurs</dt><dd>${['x', 'y', 'z'].map(axis => `${axis.toUpperCase()} ${system[axis] * 16} → ${system[axis] * 16 + 15}`).join('<br>')}</dd><dt>Factions présentes</dt><dd>${summary.factions.map(value => html(factionName(value))).join('<br>') || 'Aucune entité enregistrée'}</dd>${Number.isInteger(system.faction) ? `<dt>Faction propriétaire du système</dt><dd>${html(ownerLabel(system))}</dd>` : ''}</dl>${plans.length && $('#predictions input').checked?`<h3>Prévisions dans la zone</h3><p>${predictedCount('planet')}${ui(' planète(s) · ')}${predictedCount('station')} station(s) · ${predictedCount('asteroid')}${ui(' champ(s) d’astéroïdes')}</p>`:""}<p>Les compteurs portent sur les données enregistrées en base. Un secteur sans fiche peut être inexploré.</p><div class="source-note">Sélectionnez une entité dans la carte ou la liste pour l’inspecter.</div>`;
 }
 async function focusSystem(system) {
   saveView();
@@ -280,7 +279,7 @@ function coordinates(detail){
       (detail.local?'<dt>Position locale</dt><dd>'+detail.local.map(n=>n.toFixed(1)).join(' / ')+' m</dd>':'')+'<dt>Faction</dt><dd>'+html(factionName(detail.faction))+'</dd>';
   }
   if(detail.lastSeen)return '<dt>'+lastKnown(detail)+'</dt><dd>'+html(new Date(detail.lastSeen).toLocaleString(document.documentElement.lang))+'</dd><dt>Secteur</dt><dd>'+xyz(detail)+'</dd><dt>Position locale</dt><dd>'+detail.local.map(n=>n.toFixed(1)).join(' / ')+' m</dd>';
-  return desk.status(detail)+`<dt>${ui('Secteur')} · ${detail.live?tr('direct','live'):tr('base actuelle','database')}</dt><dd>${detail.x} / ${detail.y} / ${detail.z}</dd><dt>${ui('Position locale')} · ${detail.live?tr('direct','live'):tr('base actuelle','database')}</dt><dd>${detail.local ? detail.local.map(value => value.toFixed(1)).join(' / ') + ' m' : 'Non disponible'}</dd><dt>Faction · ${detail.live?tr('direct','live'):tr('base actuelle','database')}</dt><dd>${html(factionName(detail.faction))}<br><small>${html(detail.faction)}</small></dd>`;
+  return desk.status(detail)+`<dt>${ui('Secteur')} · ${detail.live?ui('direct'):ui('base actuelle')}</dt><dd>${detail.x} / ${detail.y} / ${detail.z}</dd><dt>${ui('Position locale')} · ${detail.live?ui('direct'):ui('base actuelle')}</dt><dd>${detail.local ? detail.local.map(value => value.toFixed(1)).join(' / ') + ' m' : 'Non disponible'}</dd><dt>Faction · ${detail.live?ui('direct'):ui('base actuelle')}</dt><dd>${html(factionName(detail.faction))}<br><small>${html(detail.faction)}</small></dd>`;
 }
 function syncSelection(){
   if(!state.selected)return;
@@ -354,7 +353,7 @@ async function loadMap(center={...state.center},refresh=false) {
     connection(!stale, stale ? 'Données conservées' : trackingLabel); $('#startup').hidden = true;
     statusText(data);
     $('#updated').textContent = new Date(data.snapshotAt ?? data.updatedAt).toLocaleString(document.documentElement.lang,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-    $('#updated').title = 'Date du dernier instantané de la base chargé';
+    $('#updated').title = ui('Date du dernier instantané de la base chargé');
     if (state.system && !state.selected) systemDetails();
   } catch {
     if (ticket !== mapTicket) return;
@@ -363,8 +362,10 @@ async function loadMap(center={...state.center},refresh=false) {
     if (!state.ready) $('#startup').innerHTML = '<strong>Le monde est indisponible</strong><span>La carte réessaie automatiquement. Le serveur peut être en cours de démarrage.</span>';
   }
 }
+let lastStatus;
 function statusText(data){
-    $('#status').textContent = `${isAdmin() ? 'Admin · ' : session.role==='player' ? 'Exploration · ' : ''}${state.entities.length}${tr(' entités accessibles',' accessible entities')}${data.truncated ? tr(' · secteurs partiellement chargés',' · partial sector data') : ''}`;
+    lastStatus={truncated:data.truncated};
+    $('#status').textContent = `${isAdmin() ? 'Admin · ' : session.role==='player' ? ui('Exploration')+' · ' : ''}${state.entities.length}${ui(' entités accessibles')}${data.truncated ? ui(' · secteurs partiellement chargés') : ''}`;
     if (!isAdmin() && session.role==='unlinked') $('#status').textContent='Ce compte StarMade ne correspond pas à un joueur unique sur ce serveur.';
     if (!isAdmin() && session.role==='player' && !state.entities.length) $('#status').textContent='Aucune entité visible dans cette zone du brouillard de guerre.';
 }
@@ -377,16 +378,15 @@ async function refreshSystems() {
 async function refreshModels() {
   try {
     const catalog = await json('/api/models/available'); scene.setModelCatalog(catalog);
-    $('#models-toggle').title = !isAdmin() ? catalog.ready+tr(' modèles 3D disponibles',' available 3D models') :
-      tr(`Modèles 3D · ${catalog.ready} prêts, ${catalog.pending} en préparation, ${catalog.failed} en échec`,
-         `3D models · ${catalog.ready} ready, ${catalog.pending} pending, ${catalog.failed} failed`);
+    $('#models-toggle').title = !isAdmin() ? catalog.ready+ui(' modèles 3D disponibles') :
+      ui('Modèles 3D')+' · '+catalog.ready+ui(' prêts, ')+catalog.pending+ui(' en préparation, ')+catalog.failed+ui(' en échec');
   } catch { /* Icons keep entities visible throughout generator failures. */ }
 }
 function hover(data, event) {
   const tooltip = $('#map-tooltip');
   if (!data || !event) { tooltip.hidden = true; return; }
   const target = data.entity ?? data.system;
-  tooltip.innerHTML = `${html(target.name || (data.entity ? target.uid || typeName(target) : `Système ${target.x} / ${target.y} / ${target.z}`))}<small>${data.entity ? html(typeName(target)) : ui(forecastNames[target.type]??'Système')} · ${target.x} / ${target.y} / ${target.z}${target.predicted ? tr(' · Prévision',' · Forecast') : data.entity ? ` · ${html(factionName(target.faction))}` : ''}</small>`;
+  tooltip.innerHTML = `${html(target.name || (data.entity ? target.uid || typeName(target) : `Système ${target.x} / ${target.y} / ${target.z}`))}<small>${data.entity ? html(typeName(target)) : ui(forecastNames[target.type]??'Système')} · ${target.x} / ${target.y} / ${target.z}${target.predicted ? ui(' · Prévision') : data.entity ? ` · ${html(factionName(target.faction))}` : ''}</small>`;
   if(target.lastSeen)tooltip.innerHTML+='<small>'+lastKnown(target)+' · '+html(new Date(target.lastSeen).toLocaleString(document.documentElement.lang))+'</small>';
   const rect = $('.map-area').getBoundingClientRect(); tooltip.hidden = false;
   const ring=event.target.closest('.contact-ring');
@@ -482,17 +482,16 @@ function updateActions(){
 }
 function drawTrip(){
   const {legs,total}=routeMetrics(route,config.sectorSize);
-  const en=document.documentElement.lang==='en';
-  const title=route.length===1?(en?'Start · ':'Départ · ')+xyz(route[0]):route.length+(en?' stops · ':' étapes · ')+km(total);
+  const title=route.length===1?(ui('Départ · '))+xyz(route[0]):route.length+(ui(' étapes · '))+km(total);
   $('#route-summary').hidden=!route.length;
   $('#route-summary').textContent='↗ '+title;
   $('#route-clear').disabled=$('#route-fit').disabled=!route.length;
   $('#route-add').disabled=route.length>=64;
-  $('#route-info').textContent=!route.length?'Ajoutez le départ depuis la carte ou une fiche.':route.length===1?'Choisissez la prochaine étape.':title+(en?' straight-line distance':' à vol d’oiseau');
+  $('#route-info').textContent=!route.length?'Ajoutez le départ depuis la carte ou une fiche.':route.length===1?'Choisissez la prochaine étape.':title+(ui(' à vol d’oiseau'));
   const list=(points,trip)=>points.map((p,i)=>`<div class="nav-row">
     <button data-go="${i}"><strong>${trip?i+1:'★'}</strong><span>${xyz(p)}<small>${trip?(i?'+'+km(legs[i]):'Départ'):'Cadrer le secteur'}</small></span></button>
-    ${trip?(i?`<button data-up="${i}" aria-label="${en?'Move up stop':'Monter l’étape'} ${i+1}">↑</button>`:''):`<button data-add="${i}" aria-label="Ajouter au trajet">＋</button>`}
-    <button data-drop="${i}" aria-label="${en?'Remove':'Retirer'} ${xyz(p)}">×</button></div>`).join('');
+    ${trip?(i?`<button data-up="${i}" aria-label="${ui('Monter l’étape')} ${i+1}">↑</button>`:''):`<button data-add="${i}" aria-label="Ajouter au trajet">＋</button>`}
+    <button data-drop="${i}" aria-label="${ui('Retirer')} ${xyz(p)}">×</button></div>`).join('');
   $('#route-list').innerHTML=list(route,true);
   $('#bookmarks').innerHTML=list(bookmarks,false)||'<small>Aucun secteur mémorisé sur ce profil.</small>';
   desk?.bookmarks();scene.navigation.setRoute(route);desk?.checkTrip();scene.drawDirty=true;position();
@@ -610,7 +609,6 @@ function bind() {
     await loadMap(state.windowCenter??{...state.center},true);
   };
   $('#sort').onchange = ()=>{ $('#entity-list').scrollTop=0; render(); };
-  $('#help').onclick = () => $('#instructions').showModal();
   $('#back').onclick = () => {
     desk.interrupt();
     scene.settleControls();
@@ -729,6 +727,7 @@ try {
   });
   bind();
   function refreshLanguage(){
+    if(lastStatus)statusText(lastStatus);
     closeSearch();
     state.predictions=state.predictions.map(prediction);
     const selected=state.selected;

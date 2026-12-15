@@ -234,8 +234,8 @@ export class GalaxyScene {
       const classes = 'contact ' + kind + (entity.predicted?' predicted':'') + (entity.type===16?' stellar':'') + (selected ? ' focused' : '')+(this.ring.anchor===button?' expanded':'')+(entity.lastSeen?' last-seen':'');
       if(button.className!==classes)button.className=classes;
       button.style.transform = 'translate(-50%, -50%) translate(' + x + 'px,' + y + 'px)';
-      const name = group.length > 1 ? group.length + (document.documentElement.lang==='en'?' entities':' entités') : entity.name || entity.uid || 'Entité';
-      const label=entity.lastSeen?name+(document.documentElement.lang==='en'?' · Last known position':' · Dernière position connue'):name;
+      const name = group.length > 1 ? group.length + (ui(' entités')) : entity.name || entity.uid || 'Entité';
+      const label=entity.lastSeen?name+(ui(' · Dernière position connue')):name;
       if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);
       if(button.dataset.size!==String(group.length))button.dataset.size=group.length;
       if(this.names && group.length===1){

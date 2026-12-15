@@ -11,7 +11,7 @@ import {localMatches,decodeView,matchQuery} from '../src/workspace.js';
 import {category,coordinateKey,entityPosition,systemOf,typeName,factionName} from '../src/map-view.js';
 import {sectorCenter,validSector} from '../src/navigation.js';
 import {inspectModel} from './instruments.js';
-import {translate,ui} from './languages.js';
+import {translate,ui,language} from './languages.js';
 
 const $=s=>document.querySelector(s);
 const all=s=>[...document.querySelectorAll(s)];
@@ -79,6 +79,8 @@ export function workbench(api){
     for(const k of ['base','ink','accent'])root.style.setProperty('--'+k,prefs[k]);
     for(const k of ['left','right'])root.style.setProperty('--'+k,prefs[k]+'px');
     $('#colors').hidden=prefs.theme!=='custom';
+    prefs.locale=language(prefs.locale);
+    $('#locale').value=$('#options-locale').value=prefs.locale;
     translate(prefs.locale);
   }
   function hostTheme(){
@@ -87,7 +89,7 @@ export function workbench(api){
       const host=parent.document.documentElement;
       const themeName=host.dataset.theme;
       if(['star','light','dark','contrast','custom'].includes(themeName))$('#theme').value=prefs.theme=themeName;
-      if(host.lang)$('#locale').value=prefs.locale=host.lang.startsWith('en')?'en':'fr';
+      if(host.lang)prefs.locale=language(host.lang);
       for(const [k,v] of Object.entries({base:'--bg-base',accent:'--accent',ink:'--text-primary'})){
         const color=getComputedStyle(host).getPropertyValue(v).trim();
         if(/^#[a-f0-9]{6}$/i.test(color))$('#'+k).value=prefs[k]=color;
@@ -134,7 +136,7 @@ export function workbench(api){
     $('#groupby').value=$('#criteria').value='';
     $('#groupby [value=owner]').hidden=!isAdmin();
     query=matchQuery('');
-    for(const input of all('#options input,#options select'))input[input.type==='checkbox'?'checked':'value']=prefs[input.id];
+    for(const input of all('#options input,#options select:not(#options-locale)'))input[input.type==='checkbox'?'checked':'value']=prefs[input.id];
     document.body.classList.toggle('collapsed',!!prefs.collapsed);
     if(mobile())prefs.fold=true;
     for(const k of Object.keys(options)){
@@ -228,10 +230,14 @@ export function workbench(api){
   $('#drop-profile').onclick=()=>{
     custom.delete($('#preset').value.slice(1));prefs.preset='';presets();save();
   };
-  $('#options').onchange=({target})=>{
+  $('#locale').onchange=$('#options').onchange=({target})=>{
+    if(target.id.endsWith('locale')){
+      prefs.locale=target.value;
+      theme();save();drawTrip();api.refreshLanguage();
+      return;
+    }
     prefs[target.id]=target.type==='checkbox'?target.checked:target.value;
     theme();save();
-    if(target.id==='locale'){drawTrip();api.refreshLanguage();}
   };
   $('#preferences').onclick=()=>$('#options').showModal();
   $('#reset-layout').onclick=()=>{
@@ -471,7 +477,7 @@ export function workbench(api){
     const flag=v=>ui(v==null?'Inconnu':v?'Actif':'Inactif');
     const updated=e.live?state.lastSignal:state.capturedAt;
     return '<dt>Actualisation</dt><dd>'+(updated?new Date(updated).toLocaleString(root.lang):'—')+'</dd>'+
-      (isAdmin()&&category(e)==='ship'?'<dt>Jam / Cloak</dt><dd>'+flag(live?.jam)+' / '+flag(live?.cloak)+(live?.inherited?local(' · Arrimé',' · Docked'):'')+'</dd>':'');
+      (isAdmin()&&category(e)==='ship'?'<dt>Jam / Cloak</dt><dd>'+flag(live?.jam)+' / '+flag(live?.cloak)+(live?.inherited?ui(' · Arrimé'):'')+'</dd>':'');
   }
 
   function sync(){
@@ -530,7 +536,7 @@ export function workbench(api){
     for(const b of all('.chip'))b.dataset.total=totals[b.dataset.filter]||0;
     for(const id of marked)if(!items.some(e=>e.id===id))marked.delete(id);
     $('#multiple').hidden=!marked.size;
-    $('#compare').textContent=local('Comparer (','Compare (')+marked.size+')';
+    $('#compare').textContent=ui('Comparer (')+marked.size+')';
     $('#compare').disabled=marked.size<2;
     sync();pins();guidance.update();
   }
@@ -653,13 +659,12 @@ export function workbench(api){
   const transit=transitTools(api,{sheet,button,close,notice});
   const guidance=navigationTools(api,{sheet,close,name,button,notice,transit});
   let trips;
-  const local=(fr,en)=>root.lang==='en'?en:fr;
   function warnings(sectors){
     const gates=route.map((p,i)=>i).filter(i=>transit.warning(i));
     const indices=overRange(route,sectors).filter(i=>!gates.includes(i));
     const alert=$('#trip-alert');
     alert.hidden=!indices.length;
-    alert.textContent=indices.length?local('Hors de portée vers les étapes ','Out of range to stops ')+indices.map(i=>i+1).join(', '):'';
+    alert.textContent=indices.length?ui('Hors de portée vers les étapes ')+indices.map(i=>i+1).join(', '):'';
     all('#route-list .nav-row').forEach((row,i)=>row.classList.toggle('over-range',indices.includes(i)));
     scene.navigation.warnLegs(indices,gates);
   }
@@ -687,12 +692,12 @@ export function workbench(api){
     const field=document.createElement('input');
     field.maxLength=40;
     field.required=true;
-    field.placeholder=local('Nom du trajet','Route name');
+    field.placeholder=ui('Nom du trajet');
     field.setAttribute('aria-label',field.placeholder);
     const form=document.createElement('form');
     const submit=button('Enregistrer',null,'bookmark');
     field.oninput=()=>{
-      submit.textContent=trips.has(field.value.trim())?local('Remplacer','Replace'):'Enregistrer';
+      submit.textContent=trips.has(field.value.trim())?ui('Remplacer'):'Enregistrer';
     };
     form.onsubmit=event=>{
       event.preventDefault();
@@ -700,10 +705,10 @@ export function workbench(api){
       if(!label)return field.focus();
       const next=new Map(trips);
       next.set(label,route.map(({x,y,z})=>({x,y,z})));
-      if(storeTrips(next)){close();notice(local('Trajet enregistré','Route saved'));}
+      if(storeTrips(next)){close();notice(ui('Trajet enregistré'));}
     };
     form.append(field,submit);
-    sheet(local('Enregistrer le trajet','Save route'),form);
+    sheet(ui('Enregistrer le trajet'),form);
     field.focus();
   };
   $('#trip-open').onclick=()=>{
@@ -714,8 +719,8 @@ export function workbench(api){
       const load=button(label+' · '+points.length,()=>{close();replaceTrip(points);api.fitPoints(route,0);},'map');
       load.dataset.user='';
       load.title=xyz(points[0])+' → '+xyz(points.at(-1));
-      const remove=button(local('Supprimer','Delete'),()=>{
-        const confirm=button(local('Confirmer','Confirm'),()=>{
+      const remove=button(ui('Supprimer'),()=>{
+        const confirm=button(ui('Confirmer'),()=>{
           const next=new Map(trips);
           next.delete(label);
           if(storeTrips(next)){row.remove();if(!trips.size)close();}
@@ -725,7 +730,7 @@ export function workbench(api){
       row.append(load,remove);
       rows.push(row);
     }
-    sheet(local('Mes trajets','My routes'),...rows);
+    sheet(ui('Mes trajets'),...rows);
   };
   function range(){
     const km=Number($('#reach').value);
@@ -734,7 +739,7 @@ export function workbench(api){
     scene.range.visible=$('#sphere').checked&&sectors>0&&$('#reach').checkValidity();
     scene.range.scale.setScalar(sectors);
     scene.drawDirty=true;
-    $('#plan-info').textContent=sectors>0&&$('#reach').checkValidity()?Number(sectors.toFixed(3)) +local(' secteurs',' sectors'):'';
+    $('#plan-info').textContent=sectors>0&&$('#reach').checkValidity()?Number(sectors.toFixed(3)) +ui(' secteurs'):'';
     guidance.update();
     return sectors;
   }
@@ -752,7 +757,7 @@ export function workbench(api){
     route.splice(0,route.length,...result);
     drawTrip();
     const gates=$('#route-list').querySelectorAll('.gate').length;
-    $('#plan-info').textContent=(result.length-1-gates)+local(' sauts · ',' jumps · ')+(gates?gates+' FTL · ':'')+$('#reach').value+' km max';
+    $('#plan-info').textContent=(result.length-1-gates)+ui(' sauts · ')+(gates?gates+' FTL · ':'')+$('#reach').value+' km max';
   };
   let saved,pendingFlight=false;
   const transportRange=carrierRange(value=>{
@@ -774,15 +779,15 @@ export function workbench(api){
       const age=Date.now()-data.at;
       if(!carrier||carrier.lastSeen||performance.now()-before>5000||age<0||age>=5000)throw Error();
       transportRange.receive(carrier.id,data.sectors==null?null:data.sectors*config.sectorSize/1000,age);
-      const label=data.sectors==null?local('Portée inconnue','Range unknown'):data.sectors+local(' secteurs',' sectors');
+      const label=data.sectors==null?ui('Portée inconnue'):data.sectors+ui(' secteurs');
       out.replaceChildren(button(name(carrier)+' · '+label,()=>api.addStep(carrier),'cube'));
     }catch{
       if(isAdmin())return;
       transportRange.clear();
-      out.textContent=local('Portée à renseigner','Enter a range');
+      out.textContent=ui('Portée à renseigner');
       if(saved===undefined)saved=await api.json('/api/saved-ship').catch(()=>null);
       const e=state.entities.find(e=>e.id===saved?.id);
-      if(e)out.append(button(local('Dernier transport enregistré · ','Last recorded carrier · ')+name(e),()=>api.addStep(e),'cube'));
+      if(e)out.append(button(ui('Dernier transport enregistré · ')+name(e),()=>api.addStep(e),'cube'));
     }finally{pendingFlight=false;}
   }
   $('#auto-range').onchange=()=>{transportRange.setAutomatic($('#auto-range').checked);flight();};
@@ -794,12 +799,50 @@ export function workbench(api){
       flight();
     },2500);
   }
+  const guide=$('#instructions'),queryHelp=$('#manual-query'),topics=all('[data-chapter]');
+  const normalize=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  function showChapter(id){
+    for(const topic of topics){
+      const active=topic.dataset.chapter===id;
+      topic.setAttribute('aria-pressed',active);
+      $('#manual-'+topic.dataset.chapter).hidden=!active;
+    }
+    $('#manual-empty').hidden=!!id;
+    $('#manual-page').scrollTop=0;
+  }
+  function manual(id){
+    queryHelp.value='';
+    for(const topic of topics)topic.hidden=false;
+    showChapter(id);
+    guide.showModal();
+    queryHelp.focus();
+  }
+  queryHelp.oninput=()=>{
+    const term=normalize(queryHelp.value.trim());
+    for(const topic of topics)topic.hidden=!normalize($('#manual-'+topic.dataset.chapter).textContent).includes(term);
+    showChapter(topics.find(topic=>!topic.hidden)?.dataset.chapter);
+  };
+  for(const topic of topics)topic.onclick=()=>showChapter(topic.dataset.chapter);
+  for(const action of all('.manual-action'))action.onclick=()=>{
+    guide.close();
+    const id=action.dataset.target;
+    if(id==='toggle-sidebar')openTab('entities');
+    else if(id==='search')$('#search').focus();
+    else $('#'+id).click();
+  };
+  $('#help').onclick=()=>manual('start');
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='F1')return;
+    event.preventDefault();
+    if(!$('dialog[open]'))manual('start');
+  });
   function ribbon(){
     const commands={
       start:[['map','Explorateur',()=>openTab('entities')],['star','Systèmes',()=>openTab('systems')],['layers','Calques','layers'],['bookmark','Favoris',()=>openTab('nav')],['link','Partager',share]],
       travel:[['vector','Trajet',()=>openTab('nav')],['pin','Ajouter le centre','route-add'],['star','Station proche',()=>nearest('station')],['map','Système proche',()=>nearest('system')],['lock','Suivre',()=>state.selected?locked():notice('Sélectionnez une entité')]],
       display:[['layers','Calques','layers'],['cube','Face',()=>axis(2)],['cube','Dessus',()=>axis(1)],['cube','Profil',()=>axis(0)],['eye','Perspective',()=>travel([...view().slice(0,6),0])],['expand','Immersion',()=>immersive(true)]],
       politics:[['map','Influence',territory],['panels','Factions',factions],['layers','Calques','layers'],['fit','Cadrer',()=>{territory();$('#fit-owner').click();}]],
+      help:[['map','Guide de DynMap',()=>manual('start')],['search','Rechercher',()=>manual('search')],['vector','Trajet',()=>manual('route')],['panels','Raccourcis',()=>manual('keys')],['settings','Dépannage',()=>manual('issues')]],
       tools:[['vector','Mesurer le centre',()=>measure(controls.target.toArray())],['select','Comparer',compare],['link','Partager',share],['settings','Préférences','preferences'],['map','Aide','help']]
     };
     if(session.role==='player'&&!isAdmin()){

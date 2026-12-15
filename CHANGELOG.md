@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Switch between French, English, German, Spanish, Russian and Japanese from the header or Preferences. The map remembers your choice.
+- Press F1 or open Help for a searchable guide with eight chapters, a visual legend, keyboard shortcuts and links to map tools.
+- The language selector and help button stay visible on mobile, even with the ribbon collapsed.
+
 ## 1.1.2
 
 - The standalone archive and npm package now include installation instructions, the changelog and third-party notices in English.

@@ -1,11 +1,8 @@
-# Assets and libraries
+# Third-party notices for StarMade DynMap
 
-The project created the `public/icons/atlas-*.png` icons in VectorCraft and exported them from `art/`.
+StarMade DynMap’s original code is © 2026 InitSysRev and is distributed under the [MIT license](LICENSE). The following notices apply to specific assets and libraries.
 
-The other icons in `public/icons/` come from [StarOS_Map](https://github.com/blackcancer/StarOS/tree/master/StarOS_Map) by Blackcancer, revision 223d8d305c03fdcd5070afe9862ff3eedf6eeb1d.
-They are licensed under [Creative Commons Attribution 3.0](https://creativecommons.org/licenses/by/3.0/).
-DynMap distributes these icons unchanged and may adjust their size and color at display time.
-StarOS_Map also inspired the space background, type-specific markers and navigation between systems.
+## Game assets and libraries
 
 DynMap reads assets served under `/assets/` from the configured StarMade installation.
 The build prepares the atlases and shaders under `/render-assets/` from the same installation. The repository excludes those game assets. Their respective authors retain all rights.
