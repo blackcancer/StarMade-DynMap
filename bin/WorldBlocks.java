@@ -52,6 +52,14 @@ public class WorldBlocks {
  }
  interface Sink { void write(int x,int y,int z,int i,short type,int orientation,boolean active)throws IOException; }
  static void blocks(int type,int gen,long seed,int side,float size,int[] bounds,Vector3i generatedSize,Sink sink)throws Exception{
+   // The preview JVM has no Universe constructor. Decorations (notably cactus
+   // branches) use its static RNG. Seed per fragment so standalone LOD and
+   // whole-sector previews agree regardless of face generation order.
+   if(type==4 && gen==2){
+     var random=Universe.class.getDeclaredField("random");
+     random.setAccessible(true);
+     random.set(null,new Random(seed));
+   }
    var objects=new org.objenesis.ObjenesisStd();
    SegmentController rock=type==4 ? objects.newInstance(Planet.class) :
       type==8 ? objects.newInstance(PlanetIco.class) : objects.newInstance(FloatingRock.class);

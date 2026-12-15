@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {createStarMadeBlueprintLodScene} from 'starmade-3d';
+import {createNativeEntityView} from './native-view.js';
 
 // OrbitControls drives the same target and range in both projections.
 export function projection(scene,distance){
@@ -37,12 +37,12 @@ export function projectLabel(node,position,camera,width,height){
 // A separate model instance and orbit target keep inspection out of the main camera history.
 export async function inspectModel(scene,entity,stage,signal){
   let view;
-  if(entity.terrain)view=await scene.loadSector(entity,2);
+  if(entity.terrain)view=await scene.loadSector(entity,0);
   else{
     const ref=scene.modelReference(entity);
-    const model=await scene.modelQueue.load({name:ref.key+':'+ref.revision+':2',url:'/api/entity/'+entity.id+'/model?level=2'});
+    const model=await scene.modelQueue.load({name:ref.key+':'+ref.revision+':0',url:'/api/entity/'+entity.id+'/model?level=0'});
     if(signal.aborted)return;
-    view=createStarMadeBlueprintLodScene({entities:[{id:entity.id,transform:new THREE.Matrix4().toArray()}],regions:[{entityId:entity.id,cellSize:2,mesh:model.mesh}]});
+    view=await createNativeEntityView(model.mesh);
   }
   if(signal.aborted){view.dispose();return;}
   const box=new THREE.Box3().setFromObject(view.root);

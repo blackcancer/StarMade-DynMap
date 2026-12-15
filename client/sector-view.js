@@ -1,4 +1,34 @@
 import * as THREE from 'three';
+import {addDetails,disposeGeometry} from './native-view.js';
+import {getStarMadeLodOrientationQuaternion} from 'starmade-3d';
+
+const crosses=new Map();
+const upright=getStarMadeLodOrientationQuaternion(2,3).invert();
+function addCrosses(piece,tile,positions,step,redraw){
+  if(!crosses.has(tile)){
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute([
+      -.5,-.5,-.5, .5,-.5,.5, .5,.5,.5, -.5,.5,-.5,
+       .5,-.5,-.5, -.5,-.5,.5, -.5,.5,.5, .5,.5,-.5
+    ],3));
+    const u=tile%16,v=15-Math.floor(tile%256/16);
+    const quad=[u+.01,v+.01,u+.99,v+.01,u+.99,v+.99,u+.01,v+.99];
+    geometry.setAttribute('uv',new THREE.Float32BufferAttribute([...quad,...quad].map(n=>n/16),2));
+    geometry.setIndex([0,1,2,0,2,3,4,5,6,4,6,7]);
+    geometry.computeVertexNormals();
+    const cutout=material(Math.floor(tile/256),redraw).clone();
+    cutout.side=THREE.DoubleSide;
+    crosses.set(tile,{geometry,cutout});
+  }
+  const {geometry,cutout}=crosses.get(tile);
+  const mesh=new THREE.InstancedMesh(geometry,cutout,positions.length);
+  const matrix=new THREE.Matrix4(),scale=new THREE.Vector3().setScalar(1/step);
+  positions.forEach(([x,y,z,orientation],i)=>{
+    const rotation=getStarMadeLodOrientationQuaternion(orientation,3).multiply(upright);
+    mesh.setMatrixAt(i,matrix.makeRotationFromQuaternion(rotation).scale(scale).setPosition(x/step,y/step,z/step));
+  });
+  piece.add(mesh);
+}
 
 let definitions;
 const textures=new Map();
@@ -44,20 +74,30 @@ function surface(values,layer,redraw) {
 }
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
 async function build(bytes,step,redraw) {
-  definitions??=fetch('./render-assets/blocks.json').then(r=>r.json()).then(list=>new Map(list.map(b=>[b.id,b.textures])));
+  definitions??=fetch('./render-assets/blocks.json').then(r=>r.json()).then(list=>new Map(list.map(b=>[b.id,b])));
   const blocks=await definitions, data=new DataView(bytes), root=new THREE.Group();
   let offset=4;
   const short=()=>{offset+=2;return data.getInt16(offset-2);};
   for(let i=0;i<data.getInt32(0);i++){
     const m=Array.from({length:12},()=>{offset+=4;return data.getFloat32(offset-4);});
-    const piece=new THREE.Group(),layers=new Map(),seen=new Map();
+    const piece=new THREE.Group(),layers=new Map(),seen=new Map(),sprites=new Map(),details=[];
     piece.matrixAutoUpdate=false;
     piece.matrix.set(m[0],m[1],m[2],m[9],m[3],m[4],m[5],m[10],m[6],m[7],m[8],m[11],0,0,0,1);
     piece.matrix.scale(new THREE.Vector3(step,step,step));
     root.add(piece);
     const box=new THREE.Box3();
     for(let x=short();x!==-32768;x=short()){
-      const y=short(),z=short(),block=blocks.get(short()),mask=data.getUint8(offset++);
+      const y=short(),z=short(),block=blocks.get(short()),flags=data.getUint8(offset++);
+      const mask=flags&63,orientation=flags&128?data.getUint8(offset++):2;
+      if(block?.blockStyle===3){
+        if(step===1&&block.lodShape)details.push([block.lodShape,3,orientation,x,y,z]);
+        else if(step<=2){
+          const tile=block.textures.right;
+          if(!sprites.has(tile))sprites.set(tile,[]);
+          sprites.get(tile).push([x,y,z,orientation]);
+        }
+        continue;
+      }
       const u=Math.floor(x/step),v=Math.floor(y/step),w=Math.floor(z/step);
       const key=((u+512)*1024+v+512)*1024+w+512;
       if(step>1){
@@ -73,7 +113,7 @@ async function build(bytes,step,redraw) {
       box.expandByPoint(new THREE.Vector3(u,v,w));
       for(let j=0;j<6;j++){
         if(!(mask & (1<<j)))continue;
-        const id=block?.[sides[j]]??0, layer=Math.floor(id/256);
+        const id=block?.textures[sides[j]]??0, layer=Math.floor(id/256);
         if(!layers.has(layer))layers.set(layer,[]);
         const shift=(step-1)/(2*step);
         layers.get(layer).push(u+shift,v+shift,w+shift,j,id%16,15-Math.floor(id%256/16));
@@ -85,9 +125,11 @@ async function build(bytes,step,redraw) {
       mesh.geometry.boundingSphere=mesh.geometry.boundingBox.getBoundingSphere(new THREE.Sphere());
       piece.add(mesh);
     }
+    for(const [tile,positions] of sprites)addCrosses(piece,tile,positions,step,redraw);
+    await addDetails(piece,details);
     await pause();
   }
-  return {root,update(){},dispose(){root.removeFromParent();root.traverse(o=>o.geometry?.dispose());}};
+  return {root,update(){},dispose(){root.removeFromParent();root.traverse(disposeGeometry);}};
 }
 export function sectorLoader(fetcher,redraw){
   let current;

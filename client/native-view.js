@@ -1,5 +1,47 @@
 import * as THREE from 'three';
 import { loadStarMadeShaderSources, createStarMadeCubeShaderMaterial, updateStarMadeCubeShaderMVP, updateStarMadeCubeShaderClipPlanes, updateStarMadeCubeShaderTime } from 'starmade-3d';
+import {createStarMadeLodModelRegistry,resolveStarMadeLodModelReference,loadStarMadeLodPrototypes,getStarMadeLodOrientationQuaternion} from 'starmade-3d';
+
+const pending=new Map();
+let registry;
+const fallback=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshLambertMaterial({color:0x888888}));
+
+// The SDK caches prototypes. Each view owns only its instance buffers.
+export async function addDetails(root,details=[]){
+  if(!details.length)return;
+  registry??=fetch('./block-models/index.json').then(r=>r.json()).then(createStarMadeLodModelRegistry)
+    .catch(error=>{registry=null;throw error;});
+  const models=await registry,groups=Map.groupBy(details,d=>d[0]);
+  const entries=Array.from(groups.keys(),name=>({
+    modelReference:resolveStarMadeLodModelReference(name,models,'./block-models')??{name}
+  }));
+  const {prototypes}=await loadStarMadeLodPrototypes(entries,pending);
+  for(const [name,blocks] of groups){
+    const proto=prototypes.get(name)??fallback;
+    proto.updateMatrixWorld(true);
+    proto.traverse(child=>{
+      if(!child.isMesh)return;
+      for(const mat of [child.material].flat()){
+        mat.transparent=false;
+        mat.depthWrite=true;
+        mat.alphaTest=.4;
+        if(mat.map)mat.map.colorSpace=THREE.SRGBColorSpace;
+      }
+      const mesh=new THREE.InstancedMesh(child.geometry,child.material,blocks.length);
+      mesh.name=name;
+      const matrix=new THREE.Matrix4();
+      blocks.forEach(([,style,orientation,x,y,z],i)=>{
+        matrix.makeRotationFromQuaternion(getStarMadeLodOrientationQuaternion(orientation,style));
+        mesh.setMatrixAt(i,matrix.setPosition(x,y,z).multiply(child.matrixWorld));
+      });
+      root.add(mesh);
+    });
+  }
+}
+export function disposeGeometry(object){
+  if(object.isInstancedMesh)object.dispose();
+  else object.geometry?.dispose();
+}
 let resources;
 /** One shared native atlas/material set, loaded only when a close entity needs it. */
 export function nativeResources() {
@@ -22,19 +64,22 @@ export async function createNativeEntityView(model) {
   root.name='NativeEntity';
   for(const batch of model.batches) {
     const geometry=new THREE.BufferGeometry();
+    // The SDK exposes one packed buffer under two shader attribute names.
     for(const [name,attribute] of Object.entries(batch.attributes)) {
       const buffer=new THREE.BufferAttribute(attribute.integer ? new Int32Array(attribute.values) : new Float32Array(attribute.values),attribute.itemSize);
       if(attribute.integer) buffer.gpuType=THREE.IntType;
       geometry.setAttribute(name,buffer);
     }
+    geometry.setAttribute("starMadeVertex",geometry.getAttribute("ivert"));
     geometry.setIndex(batch.indices);geometry.computeBoundingSphere();geometry.computeBoundingBox();
     root.add(new THREE.Mesh(geometry,materials[batch.pass==='opaque'?0:1]));
   }
+  await addDetails(root,model.details);
   return {root,update(camera) {
     for(const material of materials) {
       updateStarMadeCubeShaderMVP(material,camera.matrixWorldInverse,camera.projectionMatrix);
       updateStarMadeCubeShaderClipPlanes(material,camera.near,camera.far);
       updateStarMadeCubeShaderTime(material,0.016);
     }
-  },dispose() {root.traverse(object=>object.geometry?.dispose());root.removeFromParent();root.clear();}};
+  },dispose() {root.traverse(disposeGeometry);root.removeFromParent();root.clear();}};
 }

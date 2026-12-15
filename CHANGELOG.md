@@ -1,5 +1,11 @@
 # Historique
 
+## 1.1.1
+
+- Les anciens plans SMD3 v2 retrouvent les orientations des blocs d’angle et des rails. Le serveur envoie une seule fois les données de sommets partagées entre deux attributs du rendu 3D.
+- La vue de près et l’inspection 3D chargent les modèles de blocs détaillés du jeu. Les blocs à plans croisés des planètes conservent leur orientation et la surface du sol sous leurs textures.
+- Correction de la génération des cactus qui bloquait l’affichage de certaines planètes désertiques.
+
 ## 1.1.0
 
 - Regroupement spatial des contacts et réutilisation des groupes pendant les rotations de caméra.

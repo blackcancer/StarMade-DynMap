@@ -1,4 +1,4 @@
-# StarMade DynMap v1.1.0
+# StarMade DynMap v1.1.1
 
 Carte 3D autonome pour un serveur StarMade. Cette archive source se construit sur la machine cible. Aucune installation de StarMade-Admin ni copie de dépôt voisin n’est nécessaire.
 
@@ -6,7 +6,7 @@ Carte 3D autonome pour un serveur StarMade. Cette archive source se construit su
 
 Utiliser Linux x86-64, Node.js 24.x (minimum 24.15.0, testé en 24.24.0) avec npm et ses en-têtes, un JDK 24 complet, Python 3, make, g++, ImageMagick 7 (`magick`) et unzip. Le premier `npm ci` nécessite l’accès au registre npm. Le compte du service doit pouvoir lire le jeu, ses bibliothèques et le monde, et écrire dans le répertoire de la carte. Ne pas exécuter le service comme root.
 
-Avant extraction, vérifier l’archive avec `sha256sum -c StarMade-DynMap-v1.1.0.tar.gz.sha256`. Placer la carte hors du dossier du jeu. Depuis la racine extraite, préparer le JDK et la configuration.
+Avant extraction, vérifier l’archive avec `sha256sum -c StarMade-DynMap-v1.1.1.tar.gz.sha256`. Placer la carte hors du dossier du jeu. Depuis la racine extraite, préparer le JDK et la configuration.
 
 ```sh
 # Avec nvm, exécuter nvm install puis nvm use depuis la racine.
@@ -25,9 +25,9 @@ Dans `config/local.json`, régler `game.directory` sur le chemin du dossier cont
 npm ci
 npm run build:assets -- config/local.json
 npm run build:client
-npm run build:release -- var/releases/v1.1.0 config/local.json
-node scripts/verify-release.js var/releases/v1.1.0
-ln -s releases/v1.1.0 var/current
+npm run build:release -- var/releases/v1.1.1 config/local.json
+node scripts/verify-release.js var/releases/v1.1.1
+ln -s releases/v1.1.1 var/current
 npm start
 ```
 
@@ -49,14 +49,14 @@ Construire chaque version dans un nouveau dossier à son emplacement définitif.
 
 Le code original est sous [licence MIT](LICENSE). Consulter les [notices tierces](THIRD_PARTY_NOTICES.md).
 
-## Installation depuis npm
+## Installation depuis un paquet
 
-Cette application se construit depuis son dossier source. Pour récupérer la distribution npm dans un répertoire vide, utiliser les commandes suivantes puis reprendre les étapes de configuration et de construction ci-dessus. Le fichier `npm-shrinkwrap.json` fournit le verrou à `npm ci`.
+Téléchargez `starmade-dynmap-1.1.1.tgz` et son fichier SHA-256 depuis la [release GitHub](https://github.com/blackcancer/StarMade-DynMap/releases/tag/v1.1.1). Dans un dossier vide, vérifiez et extrayez le paquet.
 
 ```sh
-npm pack starmade-dynmap@1.1.0 --ignore-scripts
-tar -xzf starmade-dynmap-1.1.0.tgz
+sha256sum -c starmade-dynmap-1.1.1.tgz.sha256
+tar -xzf starmade-dynmap-1.1.1.tgz
 cd package
 ```
 
-Le paquet GitHub Packages est disponible sous le nom `@blackcancer/starmade-dynmap` sur `https://npm.pkg.github.com` avec un compte autorisé en lecture.
+Reprenez les étapes de configuration et de construction ci-dessus. Le fichier `npm-shrinkwrap.json` fournit le verrou à `npm ci`. Le paquet GitHub Packages est disponible sous le nom `@blackcancer/starmade-dynmap` sur `https://npm.pkg.github.com` avec un compte autorisé en lecture.

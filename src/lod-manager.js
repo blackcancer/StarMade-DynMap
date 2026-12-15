@@ -15,7 +15,7 @@ async function stamp(filename){
   return [dev,ino,size,mtimeNs,ctimeNs].join(':');
 }
 
-const VERSION = 'dynmap-entity-native/3-decoder2.5.2-3d1.4.2';
+const VERSION = 'dynmap-entity-native/5-decoder2.5.2-3d1.4.2';
 const LEVELS = [0, 1, 2, 4];
 const hash = value => createHash('sha256').update(value).digest('hex');
 
@@ -271,7 +271,7 @@ export class EntityLodManager {
     const source=entry.name.startsWith('terrain:')?'procedural':entry.kind;
     const prefix=JSON.stringify({source,level,revision:entry.revision}).slice(0,-1)+',"mesh":';
     const bytes=Buffer.concat([Buffer.from(prefix),mesh,Buffer.from('}')]);
-    if(encoded && bytes.length>1024)return {bytes:await compress(bytes),compressed:true};
+    if(encoded && bytes.length>1024)return {bytes:await compress(bytes,{level:1}),compressed:true};
     return {bytes,compressed:false};
   }
 

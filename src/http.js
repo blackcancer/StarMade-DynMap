@@ -135,6 +135,11 @@ export function createMapServer(data, lod, config, assets, adminKey = '', authen
         const catalog = lod.catalog(true);
         return send(200, admin ? catalog : {ready:catalog.uids.length});
       }
+      const modelAsset=url.pathname.match(/^\/block-models\/((?:[\w-]+\/){0,3}[\w-]+(?:\.mesh)?\.(?:json|scene|xml|material|png))$/);
+      if(modelAsset){
+        const result=await assets.model(modelAsset[1]);
+        return result?send(200,result.bytes,result.type,'public, max-age=3600'):send(404,{error:'Unknown block model'});
+      }
       const asset = url.pathname.match(/^\/assets\/([a-z][a-z0-9-]{0,63})$/);
       if (asset) {
         const result = await assets.read(asset[1]);

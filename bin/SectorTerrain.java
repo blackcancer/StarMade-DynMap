@@ -6,6 +6,7 @@ import com.bulletphysics.linearmath.Transform;
 import org.schema.common.util.linAlg.Vector3i;
 import org.schema.game.common.data.world.*;
 import org.schema.game.common.data.element.ElementKeyMap;
+import org.schema.game.client.view.cubes.shapes.BlockStyle;
 
 // Stream just the exposed voxel faces. No persistence, simulation or game server.
 public class SectorTerrain {
@@ -60,22 +61,32 @@ public class SectorTerrain {
      out.writeFloat(t.origin.x);out.writeFloat(t.origin.y);out.writeFloat(t.origin.z);
      int w=(bounds[3]-bounds[0]+1)*32+2,h=(bounds[4]-bounds[1]+1)*32+2;
      short[] grid=new short[w*h*w];
+     // A crossed block does not cover the soil or the adjacent decoration.
+     byte[] pose=new byte[grid.length];
      final int[] start=bounds;
      WorldBlocks.blocks(planet?4:3,gen,local,side,radius,bounds,size,(x,y,z,i,type,orientation,active)->{
        int u=(x-start[0])*32+(i&31)+1;
        int v=(y-start[1])*32+((i>>5)&31)+1;
        int a=(z-start[2])*32+(i>>10)+1;
-       grid[(a*h+v)*w+u]=type;
+       int cell=(a*h+v)*w+u;
+       grid[cell]=type;
+       if(ElementKeyMap.getInfoFast(type).getBlockStyle()==BlockStyle.SPRITE){
+         grid[cell]=(short)-type;
+         pose[cell]=(byte)orientation;
+       }
      });
      int[] delta={1,-1,w,-w,w*h,-w*h};
      for(int i=0;i<grid.length;i++)if(grid[i]!=0){
        int mask=0;
-       for(int j=0;j<6;j++)if(grid[i+delta[j]]==0)mask|=1<<j;
+       for(int j=0;j<6;j++)if(grid[i+delta[j]]<=0)mask|=1<<j;
        if(mask==0)continue;
        out.writeShort(i%w+bounds[0]*32-17);
        out.writeShort(i/w%h+bounds[1]*32-17);
        out.writeShort(i/w/h+bounds[2]*32-17);
-       out.writeShort(grid[i]);out.writeByte(mask);
+       out.writeShort(Math.abs(grid[i]));
+       // Bit 7 announces one additional orientation byte. Solid cells stay at nine bytes.
+       if(grid[i]<0){out.writeByte(mask|128);out.writeByte(pose[i]);}
+       else out.writeByte(mask);
      }
      out.writeShort(Short.MIN_VALUE);
    }
