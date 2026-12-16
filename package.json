@@ -1,6 +1,6 @@
 {
   "name": "starmade-dynmap",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "type": "module",
   "scripts": {
     "start": "node scripts/start-release.js",
@@ -12,9 +12,9 @@
     "node": "^24.15.0"
   },
   "dependencies": {
-    "starmade-3d": "1.4.2",
+    "starmade-3d": "1.5.0",
     "starmade-db": "2.5.2",
-    "starmade-decoder": "2.5.2",
+    "starmade-decoder": "2.5.4",
     "three": "0.164.1"
   },
   "devDependencies": {

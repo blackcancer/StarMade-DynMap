@@ -35,6 +35,11 @@ export function createMapServer(data, lod, config, assets, adminKey = '', authen
       let bytes = transfer?.bytes ?? Buffer.from(type.startsWith('application/json') ? JSON.stringify(body) : body);
       const headers = { 'content-type': type, 'cache-control': cache, 'x-content-type-options': 'nosniff',
         "content-security-policy": config.embedded ? csp.replace("frame-ancestors 'none'","frame-ancestors 'self'") : csp, 'referrer-policy': 'no-referrer', vary: 'Accept-Encoding' };
+      if(transfer?.digest){
+        headers['x-mesh-digest']=transfer.digest;
+        headers['x-mesh-revision']=transfer.revision;
+        if(transfer.persist)headers['x-mesh-public']='1';
+      }
       if(transfer?.compressed)headers['content-encoding']='gzip';
       else if (bytes.length > 1024 && gzipAccepted && !type.startsWith('image/')) {
         bytes = await compress(bytes); headers['content-encoding'] = 'gzip';
@@ -149,7 +154,17 @@ export function createMapServer(data, lod, config, assets, adminKey = '', authen
       if (model) {
         const identity = player ? await data.entity(model[1]) : await data.modelIdentity(model[1]);
         if (!identity || !published(identity) || (!admin&&data.tracking?.hidden(model[1],identity.uid))) return send(404, { error: 'Entity not found' });
-        const result = await lod.model(identity, Number(url.searchParams.get('level') ?? 4),gzipAccepted);
+        const level=Number(url.searchParams.get('level') ?? 4);
+        const binary=url.searchParams.get('format')==='mesh1';
+        const priority=url.searchParams.get('focus')==='1'?2:1;
+        const result=await lod.model(identity,level,gzipAccepted,binary,priority);
+        if(result.digest){
+          const persist=!admin && !player;
+          if(persist && url.searchParams.get('cached')===result.digest){
+            return send(204,Buffer.alloc(0),'application/octet-stream',undefined,{digest:result.digest,revision:result.revision,persist});
+          }
+          return send(200,null,'application/octet-stream',undefined,{...result,persist});
+        }
         return send(result.status,result.body,undefined,undefined,result);
       }
       if (url.pathname === '/api/map' || url.pathname === '/api/terrain') {

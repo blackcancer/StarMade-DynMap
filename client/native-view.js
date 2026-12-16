@@ -66,12 +66,13 @@ export async function createNativeEntityView(model) {
     const geometry=new THREE.BufferGeometry();
     // The SDK exposes one packed buffer under two shader attribute names.
     for(const [name,attribute] of Object.entries(batch.attributes)) {
-      const buffer=new THREE.BufferAttribute(attribute.integer ? new Int32Array(attribute.values) : new Float32Array(attribute.values),attribute.itemSize);
+      const Type=attribute.integer ? Int32Array : Float32Array;
+      const buffer=new THREE.BufferAttribute(attribute.values instanceof Type ? attribute.values : new Type(attribute.values),attribute.itemSize);
       if(attribute.integer) buffer.gpuType=THREE.IntType;
       geometry.setAttribute(name,buffer);
     }
     geometry.setAttribute("starMadeVertex",geometry.getAttribute("ivert"));
-    geometry.setIndex(batch.indices);geometry.computeBoundingSphere();geometry.computeBoundingBox();
+    geometry.setIndex(ArrayBuffer.isView(batch.indices)?new THREE.BufferAttribute(batch.indices,1):batch.indices);geometry.computeBoundingSphere();geometry.computeBoundingBox();
     root.add(new THREE.Mesh(geometry,materials[batch.pass==='opaque'?0:1]));
   }
   await addDetails(root,model.details);

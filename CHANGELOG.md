@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0
+
+- Show a coarse preview first and refine visible models as the camera moves closer. Selected entities take priority.
+- Reuse unchanged segments, identical blueprints and worker processes. Keep SMD3 previews compact and expand native blocks on demand.
+- Transfer binary geometry and batch identical visible previews into one draw call. Browsers can reuse public meshes after the server checks access and content again.
+
+- Use StarMade-Decoder 2.5.4 and StarMade-3D 1.5.0 to stream compact segments, share neighbor lookups and decode planetary edges with the installed geometry.
+- Recover retired block shapes and texture colors from the optional game backup. Current and custom definitions take priority.
+- Rebuild assets and the full release when upgrading. The new cache revision automatically replaces outdated entity models.
+
 ## 1.2.0
 
 - Switch between French, English, German, Spanish, Russian and Japanese from the header or Preferences. The map remembers your choice.

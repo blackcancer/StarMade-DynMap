@@ -13,7 +13,8 @@ export {parseSector,routeMetrics,validSector,sectorCenter} from '../src/navigati
 import {sectorLoader} from './sector-view.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createStarMadeBlueprintLodScene } from 'starmade-3d';
+import {Fleet,previewView} from './fleet.js';
+import {MeshStore,fetchMesh} from './mesh-store.js';
 import {createSight} from './sight.js';
 import {star} from './stars.js';
 import { markerGroups, screenGrid, category, coordinateKey, systemOf, entityPosition, modelIdentity, displayLevel, groupingRadius, physicalSpan, metresToSectors, projectedSpan } from '../src/map-view.js';
@@ -103,7 +104,9 @@ export class GalaxyScene {
     this.entityGroup = new THREE.Group(); this.scene.add(this.entityGroup);
     this.systemGroup = new THREE.Group(); this.scene.add(this.systemGroup);
     this.entities = new Map(); this.systems = new Map();
-    this.catalog = { revisions: {} }; this.loadSector=sectorLoader(fetchModel,()=>{this.drawDirty=true;}); this.modelQueue = new ModelQueue({fetcher:fetchModel});
+    this.catalog = { revisions: {} }; this.loadSector=sectorLoader(fetchModel,()=>{this.drawDirty=true;}); this.fleet=new Fleet();
+    const store=new MeshStore();
+    this.modelQueue=new ModelQueue({fetcher:(_,ref)=>fetchMesh(fetchModel,store,ref)});
     this.mode = 'continuous'; this.showGrid = true; this.showModels = true; this.selected = null;
     this.selectedSystem = null; this.modelTimer = 0; this.lastStats = '';
     this.materials = new Map();
@@ -326,7 +329,7 @@ export class GalaxyScene {
     if(cameraState!==this.lastCameraState || (!selected?.userData.entity.terrain && performance.now()-(this.lastDraw??0)>250) || this.drawDirty) {
       this.lastCameraState=cameraState;this.lastDraw=performance.now();this.drawDirty=false;
       this.container.dataset.sight=this.sight.update(camera,width,height,width<=760?104:112,this.showSight);
-      this.renderer.render(this.scene,camera);
+      this.fleet.draw(this.scene,camera,this.entities.values(),this.renderer);
       for(const pin of this.pins)projectLabel(pin.node,pin.position,camera,width,height);
       this.afterDraw?.(camera,width,height,selected);
     }
@@ -490,12 +493,15 @@ export class GalaxyScene {
       const data=marker.userData;data.request=null;
       if(data.modelView && (data.wanted !== null || data.entity.id !== this.selected?.id)) {data.modelView.dispose();data.modelView=null;data.loaded=null;}
     }
-    nearby.forEach(marker=>this.loadEntityModel(marker));
+    nearby.forEach(marker=>{
+      const data=marker.userData;
+      const step=data.modelView ? Math.floor(data.modelLevel/2) : 4;
+      this.loadEntityModel(marker,data.entity.terrain ? data.wanted : Math.max(step,data.wanted));
+    });
   }
-  async loadEntityModel(marker) {
+  async loadEntityModel(marker,level=marker.userData.wanted) {
     const data = marker.userData, entity = data.entity;
     const reference = this.modelReference(entity);
-    const level = data.wanted;
     const key = `${reference.key}:${reference.revision}:${level}`;
     if (data.loaded === key) { data.request = null; return; }
     if (data.request === key || performance.now() < (data.retryAt ?? 0)) return;
@@ -507,9 +513,10 @@ export class GalaxyScene {
         view=await this.loadSector(entity,level);
         this.container.dataset.terrain=view.root.children.length?'ready':'empty';
       }else{
-      const model = await this.modelQueue.load({ name: key, url: `/api/entity/${entity.id}/model?level=${level}` });
+      const model = await this.modelQueue.load({ name: key, priority:entity.id===this.selected?.id?2:1, url: `/api/entity/${entity.id}/model?level=${level}` });
       if (this.entities.get(entity.id) !== marker || data.request !== key || model.revision !== reference.revision) return;
-      view = level===0 ? await createNativeEntityView(model.mesh) : createStarMadeBlueprintLodScene({ entities: [{ id: entity.id, transform: new THREE.Matrix4().toArray() }], regions: [{ entityId: entity.id, cellSize: level, mesh: model.mesh }] });
+      view = level===0 ? await createNativeEntityView(model.mesh) : previewView(entity.id,level,model.mesh);
+      view.signature=reference.revision+':'+level;
       }
       if(this.entities.get(entity.id)!==marker || data.request!==key) {view.dispose();return;}
       const box = new THREE.Box3().setFromObject(view.root);

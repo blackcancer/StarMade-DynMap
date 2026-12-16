@@ -1,3 +1,4 @@
+import {unpackMesh} from './mesh-wire.js';
 import {trimLods} from './maintenance.js';
 import { npcPlan } from './map-view.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -15,7 +16,7 @@ async function stamp(filename){
   return [dev,ino,size,mtimeNs,ctimeNs].join(':');
 }
 
-const VERSION = 'dynmap-entity-native/5-decoder2.5.2-3d1.4.2';
+const VERSION = 'dynmap-entity-native/7-decoder2.5.4-3d1.5.0';
 const LEVELS = [0, 1, 2, 4];
 const hash = value => createHash('sha256').update(value).digest('hex');
 
@@ -29,23 +30,41 @@ async function describe(files, extended) {
   return sources;
 }
 
-function runGenerator(manager,sources, definitions, recipe, runtime) {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./lod-generator-worker.js', import.meta.url), { workerData: { sources, definitions, recipe, runtime }, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 2560 } });
-    manager.generators.add(worker);
-    worker.once('message', value => value.error ? reject(new Error(value.error)) : resolve(value.levels));
-    worker.once('error', reject);
-    worker.once('exit', code => {
-      manager.generators.delete(worker);
-      if(manager.closed)resolve(null);
-      else reject(new Error(`LOD generator exited ${code} before producing geometry`));
-    });
+// A worker owns one catalogue and one bounded segment cache for its lifetime.
+function runGenerator(manager,entry,requested) {
+  const recipe=entry.name.startsWith('terrain:') ? JSON.parse(entry.name.slice(8)) : null;
+  const {definitions,runtime,adaptive}=manager;
+  return new Promise((resolve,reject)=>{
+    let worker=[...manager.generators].find(w=>!w.task);
+    if(!worker){
+      worker=new Worker(new URL('./lod-generator-worker.js',import.meta.url),{
+        workerData:{definitions,runtime,adaptive},execArgv:[],resourceLimits:{maxOldGenerationSizeMb:2560}
+      });
+      manager.generators.add(worker);
+      worker.on('message',value=>{
+        const task=worker.task;
+        worker.task=null;
+        if(value.error)task.reject(new Error(value.error));
+        else task.resolve(value);
+      });
+      worker.on('error',error=>{worker.failure=error;});
+      worker.on('exit',code=>{
+        manager.generators.delete(worker);
+        if(!worker.task)return;
+        if(manager.closed)worker.task.resolve(null);
+        else worker.task.reject(worker.failure ?? new Error('LOD generator exited '+code));
+      });
+    }
+    worker.task={resolve,reject};
+    worker.postMessage({sources:entry.sources,recipe,requested});
   });
 }
 
 /** Watches source regions, generates immutable LOD snapshots, and serves only current revisions. */
 export class EntityLodManager {
-  constructor({ worldDir, cacheDir, responseBudget=64*1024**2, budget=4*1024**3, intervalMs = 10000, resolve, runtime, definitions = [], onError = error => console.error('LOD generator:', error) }) {
+  constructor({ adaptive=false, worldDir, cacheDir, responseBudget=64*1024**2, budget=4*1024**3, intervalMs = 10000, resolve, runtime, definitions = [], onError = error => console.error('LOD generator:', error) }) {
+    this.adaptive=adaptive;
+    this.busy=new Set();
     this.worldDir = worldDir; this.resolve=resolve; this.runtime=runtime;
     this.definitions = definitions;
     this.responses=new Map();
@@ -61,7 +80,7 @@ export class EntityLodManager {
     this.queue = [];
     this.queued = new Set();
     this.running = false;
-    this.activeEntry = null;
+    this.active=new Set();
     this.closed = false;
     this.generators=new Set();
     this.scanPromise = null;
@@ -101,8 +120,8 @@ export class EntityLodManager {
     if (plans) {
       for (const [key,files] of plans.files) blueprints.set(key,files);
     }
-    const aliases = new Map();
-    const paletteHash=hash(JSON.stringify(this.definitions));
+    const aliases = new Map(), revisions=new Map();
+    const paletteHash=hash(JSON.stringify([this.definitions, this.runtime?.sideNormals]));
     for (const [kind, catalog] of [['entity', actual], ['blueprint', blueprints]]) {
       for (const [name, files] of catalog) {
         const sources = await describe(files,name.startsWith('ref-'));
@@ -116,9 +135,16 @@ export class EntityLodManager {
           }
           aliases.set(signature,name);
         }
-        const revision = hash(JSON.stringify([VERSION, paletteHash, key, sources]));
+        const revision = hash(JSON.stringify([VERSION,this.adaptive,paletteHash,
+          files.length ? sources.map(source=>source.hash) : key]));
         const previous = this.entries.get(key);
-        const entry = previous?.revision === revision ? previous : { key, kind, name, sources, revision, status: 'pending', error: null };
+        const entry = previous?.revision === revision && previous.sources.every((v,i)=>v.path===sources[i].path) ? previous : { key, kind, name, sources, revision, hashes:{}, target:4, priority:0, status: 'pending', error: null };
+        entry.shared=false;
+        if(revisions.has(revision)){
+          revisions.get(revision).shared=true;
+          entry.shared=true;
+        }
+        revisions.set(revision,entry);
         next.set(key, entry);
       }
     }
@@ -131,7 +157,7 @@ export class EntityLodManager {
       await trimLods(this.cacheDir,keep,this.budget).catch(this.onError);
     }
     for (const entry of next.values()) {
-      if (entry.status === 'pending' && entry !== this.activeEntry && !this.queued.has(entry.key)) {
+      if (entry.status === 'pending' && !this.active.has(entry) && !this.queued.has(entry.key)) {
         if (await this.validManifest(entry)) entry.status = 'ready';
         else this.enqueue(entry.key);
       }
@@ -160,55 +186,104 @@ export class EntityLodManager {
     }
   }
 
-  cachePath(entry) { return path.join(this.cacheDir, hash(entry.key), entry.revision); }
+  cachePath(entry) { return path.join(this.cacheDir, hash(VERSION), entry.revision); }
 
   async validManifest(entry) {
     try {
       const manifest = JSON.parse(await readFile(path.join(this.cachePath(entry), 'manifest.json'), 'utf8'));
-      return manifest.version === VERSION && manifest.revision === entry.revision && LEVELS.every(level => /^[a-f0-9]{64}$/.test(manifest.hashes[level]));
+      if(manifest.version!==VERSION || manifest.revision!==entry.revision)return false;
+      const valid=level=>/^[a-f0-9]{64}$/.test(manifest.hashes[level]);
+      if(!(this.adaptive?[4]:LEVELS).every(valid))return false;
+      entry.hashes=manifest.hashes;
+      return true;
     } catch { return false; }
   }
 
   enqueue(key) {
-    if (this.closed || this.queued.has(key) || this.entries.get(key) === this.activeEntry) return;
+    if (this.closed || this.active.has(this.entries.get(key))) return;
+    if(this.queued.has(key)){this.wake?.();return;}
     this.queued.add(key); this.queue.push(key);
     if (!this.running) this.pumpPromise = this.pump();
+    else this.wake?.();
   }
 
   async pump() {
     if (this.running || this.closed) return;
-    this.running = true;
-    while (this.queue.length && !this.closed) {
-      const key = this.queue.shift();
-      this.queued.delete(key);
-      const entry = this.entries.get(key);
-      if (!entry || entry.status !== 'pending') continue;
-      this.activeEntry = entry;
-      try {
-        await this.generate(entry);
-        if (!this.closed && this.entries.get(key) === entry) entry.status = 'ready';
-      } catch (error) {
-        if (this.entries.get(key) === entry) { entry.status = 'error'; entry.error = error.message; entry.retryAt = Date.now() + 30000; }
-        this.onError(error);
-      } finally {
-        this.activeEntry = null;
+    this.running=true;
+    const jobs=new Set();
+    while((this.queue.length || jobs.size) && !this.closed){
+      // A single background job leaves a slot for a visible model.
+      this.queue.sort((a,b)=>this.entries.get(b)?.priority-this.entries.get(a)?.priority);
+      const key=this.queue.find(k=>{
+        const e=this.entries.get(k);
+        return !e || (!this.busy.has(e.revision) && (!jobs.size || (this.adaptive && e.priority && jobs.size<2)));
+      });
+      if(key===undefined){
+        await new Promise(resolve=>{this.wake=resolve;});
+        this.wake=null;
+        continue;
       }
+      this.queue.splice(this.queue.indexOf(key),1);
+      this.queued.delete(key);
+      const entry=this.entries.get(key);
+      if(!entry || entry.status!=='pending')continue;
+      this.busy.add(entry.revision);
+      this.active.add(entry);
+      const job=this.processEntry(entry).finally(()=>{
+        jobs.delete(job);
+        this.busy.delete(entry.revision);
+        this.active.delete(entry);
+        this.wake?.();
+      });
+      jobs.add(job);
     }
-    this.running = false;
+    this.running=false;
+    await Promise.all(jobs);
+  }
+
+  async processEntry(entry){
+    const {key}=entry;
+    try{
+      if(entry.shared && !entry.refresh && await this.validManifest(entry) && entry.hashes[entry.target]){
+        entry.status='ready';
+        return;
+      }
+      if(this.closed)return;
+      entry.refresh=false;
+      await this.generate(entry);
+      if(this.closed || this.entries.get(key)!==entry)return;
+      if(this.adaptive && !entry.hashes[entry.target]){
+        this.active.delete(entry);
+        this.enqueue(key);
+      }else{
+        entry.status='ready';
+        entry.priority=0;
+      }
+    }catch(error){
+      if(this.entries.get(key)===entry){
+        entry.status='error';
+        entry.error=error.message;
+        entry.retryAt=Date.now()+30000;
+      }
+      this.onError(error);
+    }
   }
 
   async generate(entry) {
-    const levels = await runGenerator(this,entry.sources, this.definitions, entry.name.startsWith('terrain:') ? JSON.parse(entry.name.slice(8)) : null,this.runtime);
+    const requested=this.adaptive ? [[4,2,1,0].find(level=>!entry.hashes[level]) ?? entry.target] : LEVELS;
+    const result=await runGenerator(this,entry,requested);
     if (this.closed || this.entries.get(entry.key) !== entry) return;
+    const {levels,reused}=result;
+    entry.reused=reused;
     const directory = this.cachePath(entry);
     await mkdir(directory, { recursive: true });
-    const hashes = {};
-    for (const level of LEVELS) {
+    const hashes = {...entry.hashes};
+    for (const level of requested) {
       const {body,digest} = levels[level];
       hashes[level] = digest;
       const temporary = path.join(directory, `${level}.${randomUUID()}.tmp`);
       await writeFile(temporary, body, { flag: 'wx' });
-      await rename(temporary, path.join(directory, `${level}.json`));
+      await rename(temporary, this.meshPath(directory,level));
     }
     if (this.closed || this.entries.get(entry.key) !== entry) return;
     const current = await describe(entry.sources.map(source => source.path),entry.name.startsWith('ref-'));
@@ -216,13 +291,14 @@ export class EntityLodManager {
     const temporary = path.join(directory, `manifest.${randomUUID()}.tmp`);
     await writeFile(temporary, JSON.stringify({ version: VERSION, revision: entry.revision, hashes }), { flag: 'wx' });
     await rename(temporary, path.join(directory, 'manifest.json'));
+    entry.hashes=hashes;
   }
 
   catalog(readyOnly = false) {
     const uids = [], blueprints = [], revisions = {};
     let ready = 0, pending = 0, failed = 0;
     for (const entry of this.entries.values()) {
-      if (readyOnly && entry.status !== 'ready') continue;
+      if (readyOnly && entry.status !== 'ready' && !entry.hashes?.[4]) continue;
       (entry.kind === 'entity' ? uids : blueprints).push(entry.name);
       revisions[entry.key] = entry.revision;
       if (entry.status === 'ready') ready++;
@@ -233,11 +309,15 @@ export class EntityLodManager {
   }
 
   // Only HTTP transfers are cached. Callers of model() still receive an independent mesh.
-  async transfer(entry,level,encoded,directory){
-    const file=path.join(directory,level+'.json');
+  meshPath(directory,level){
+    return path.join(directory,level+(this.adaptive?'.bin':'.json'));
+  }
+
+  async transfer(entry,level,encoded,directory,binary){
+    const file=this.meshPath(directory,level);
     const manifestFile=path.join(directory,'manifest.json');
     const stamps=await Promise.all([stamp(file),stamp(manifestFile)]);
-    const key=[entry.revision,level,encoded,...stamps].join('/');
+    const key=[entry.kind,entry.revision,level,encoded,binary,...stamps].join('/');
     const cached=this.responses.get(key);
     if(cached){
       this.responses.delete(key);
@@ -245,7 +325,7 @@ export class EntityLodManager {
       return cached;
     }
     if(this.transfers.has(key))return this.transfers.get(key);
-    const pending=this.encode(entry,level,encoded,file,manifestFile);
+    const pending=this.encode(entry,level,encoded,file,manifestFile,binary);
     this.transfers.set(key,pending);
     try{
       const value=await pending;
@@ -263,32 +343,46 @@ export class EntityLodManager {
     }finally{this.transfers.delete(key);}
   }
 
-  async encode(entry,level,encoded,file,manifestFile){
+  async encode(entry,level,encoded,file,manifestFile,binary){
     const manifest=JSON.parse(await readFile(manifestFile,'utf8'));
     const mesh=await readFile(file);
     if(manifest.revision!==entry.revision || hash(mesh)!==manifest.hashes[level])throw Error('Invalid model snapshot');
-    // The generator already serialized the mesh. Keep its verified JSON byte for byte.
+    if(binary){
+      const bytes=encoded ? await compress(mesh,{level:1}) : mesh;
+      return {bytes,compressed:encoded,digest:manifest.hashes[level],revision:entry.revision};
+    }
+    const json=this.adaptive ? Buffer.from(JSON.stringify(unpackMesh(mesh.buffer.slice(mesh.byteOffset,mesh.byteOffset+mesh.length)),
+      (_,v)=>ArrayBuffer.isView(v)?Array.from(v):v)) : mesh;
     const source=entry.name.startsWith('terrain:')?'procedural':entry.kind;
     const prefix=JSON.stringify({source,level,revision:entry.revision}).slice(0,-1)+',"mesh":';
-    const bytes=Buffer.concat([Buffer.from(prefix),mesh,Buffer.from('}')]);
+    const bytes=Buffer.concat([Buffer.from(prefix),json,Buffer.from('}')]);
     if(encoded && bytes.length>1024)return {bytes:await compress(bytes,{level:1}),compressed:true};
     return {bytes,compressed:false};
   }
 
-  async model(identity, level, encoded) {
+  async model(identity, level, encoded, binary=false, priority=1) {
     if (!LEVELS.includes(level)) throw new RangeError('Invalid LOD level');
     const actual = this.entries.get(`entity:${identity.uid}`);
     const blueprint = this.links ? this.links[identity.uid] : npcPlan(identity);
     const entry = actual ?? (blueprint && this.entries.get(`blueprint:${blueprint}`));
     if (!entry) return { status: 404, body: { error: 'Entity model unavailable' } };
     if (entry.status === 'error') return { status: 503, body: { error: 'LOD generation failed' } };
-    if (entry.status !== 'ready') return { status: 202, body: { status: 'generating', revision: entry.revision } };
+    if(this.adaptive && !entry.hashes[level]){
+      entry.target=Math.min(entry.target,level);
+      entry.priority=Math.max(entry.priority,priority);
+      entry.status='pending';
+      this.enqueue(entry.key);
+      return {status:202,body:{status:'generating',revision:entry.revision}};
+    }
+    if (!this.adaptive && entry.status !== 'ready') return { status: 202, body: { status: 'generating', revision: entry.revision } };
     try {
       const directory = this.cachePath(entry);
-      if(encoded!==undefined)return {status:200,...await this.transfer(entry,level,encoded,directory)};
-      const value=await this.encode(entry,level,false,path.join(directory,level+'.json'),path.join(directory,'manifest.json'));
+      if(encoded!==undefined)return {status:200,...await this.transfer(entry,level,encoded,directory,binary && this.adaptive)};
+      const value=await this.encode(entry,level,false,this.meshPath(directory,level),path.join(directory,'manifest.json'));
       return {status:200,body:JSON.parse(value.bytes.toString())};
     } catch (error) {
+      entry.refresh=true;
+      delete entry.hashes?.[level];
       entry.status = 'pending'; this.enqueue(entry.key);
       return { status: 202, body: { status: 'generating', revision: entry.revision } };
     }

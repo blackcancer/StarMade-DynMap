@@ -1,3 +1,4 @@
+import { readIcoSideNormals } from 'starmade-decoder';
 import {terrainCache} from '../src/forecasts.js';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -12,7 +13,10 @@ import { readFile } from 'node:fs/promises';
 export async function createRuntime(config){
   process.env.HSQLDB_JAR ??= path.join(config.starmadeDir, 'lib/hsqldb.jar');
   const lod = new EntityLodManager({
-    runtime:{game:config.starmadeDir,classes:fileURLToPath(new URL('./terrain',import.meta.url))},
+    adaptive:true,
+    runtime:{game:config.starmadeDir,
+      sideNormals:readIcoSideNormals(await readFile(path.join(config.starmadeDir,'data/IcoVectors.bin'))),
+      classes:fileURLToPath(new URL('./terrain',import.meta.url))},
     worldDir: path.join(config.starmadeDir, 'server-database', config.world),
     cacheDir: config.cacheDir, budget:config.cacheBudget, intervalMs: config.scanMs,
     definitions: JSON.parse(await readFile(path.join(config.publicDir, 'render-assets/blocks.json'), 'utf8'))

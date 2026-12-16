@@ -1,13 +1,13 @@
 import { mkdir, cp, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { BlockConfig, SMToolConfig } from 'starmade-decoder';
+import { loadStarMadeGeometryResources } from 'starmade-3d/node/geometry';
 import { blockDefinitionFromElementInfo } from 'starmade-3d';
 import { loadConfig } from '../src/config.js';
 const config = await loadConfig(process.argv[2] ?? 'config/production.json');
 const output = path.resolve('public/render-assets');
 await mkdir(output, {recursive:true});
-const blocks = BlockConfig.load(SMToolConfig.fromData({starmadeDir:config.starmadeDir,worldDir:config.world}));
+const { catalogue } = loadStarMadeGeometryResources(config.starmadeDir);
 
 const sources={};
 async function visit(directory) {
@@ -37,7 +37,7 @@ const atlas = new Map();
 for (const [layer,name] of [[0,'t000'],[1,'t001'],[2,'t002'],[3,'t003'],[7,'custom']]) {
   atlas.set(layer,execFileSync('magick',[path.join(output,name+'.png'),'-colorspace','RGB','-filter','box','-resize','16x16!','-depth','8','rgb:-'],{maxBuffer:1024*1024}));
 }
-const definitions=blocks.elementInfo.map(blockDefinitionFromElementInfo).map(block=>{
+const definitions=Array.from(catalogue, ({id}) => blockDefinitionFromElementInfo(catalogue.getElementInfoById(id))).map(block=>{
  const tiles=Object.values(block.textures).map(id=>{
   const samples=atlas.get(Math.floor(id/256));if(!samples)throw Error('Missing native texture layer for block '+block.id);
   const offset=(id%256)*3;return [...samples.subarray(offset,offset+3)].map(channel=>channel/255);

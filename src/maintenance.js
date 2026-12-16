@@ -3,7 +3,7 @@ import {join} from 'node:path';
 
 const day=86400000;
 const digest=/^[0-9a-f]{64}$/;
-const generated=/^(?:0|1|2|4|manifest)\.(?:json|[0-9a-f-]{36}\.tmp)$/;
+const generated=/^(?:0|1|2|4|manifest)\.(?:json|bin|[0-9a-f-]{36}\.tmp)$/;
 async function directories(parent){
   return (await readdir(parent,{withFileTypes:true}))
     .filter(d=>d.isDirectory()&&digest.test(d.name)).map(d=>join(parent,d.name));

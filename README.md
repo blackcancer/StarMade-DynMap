@@ -1,14 +1,18 @@
-# StarMade DynMap v1.2.0
+# StarMade DynMap v1.3.0
 
 StarMade DynMap is a standalone 3D map for a StarMade server. Build this source archive on the target machine. You can run it without StarMade-Admin or a checkout of any other repository.
 
 Use the language selector in the header to choose French, English, German, Spanish, Russian or Japanese. Press **F1** or choose **Help** to open the searchable guide.
 
+## Upgrading from 1.2
+
+Build the assets and a complete new release before switching over. The model cache uses a new revision. Allow time for previews to regenerate on the first start. Keep the previous release for rollback.
+
 ## Requirements
 
 Use Linux x86-64, Node.js 24.x (minimum 24.15.0, tested with 24.24.0), npm, the Node.js headers, a full JDK 24, Python 3, make, g++, ImageMagick 7 (`magick`) and unzip. The first `npm ci` needs access to the npm registry. Run the service as an unprivileged user with read access to the game, its libraries and the world, and write access to the map directory.
 
-Before extracting the archive, run `sha256sum -c StarMade-DynMap-v1.2.0.tar.gz.sha256`. Extract the map outside the game directory. From the extracted directory, set up the JDK and create a local configuration file.
+Before extracting the archive, run `sha256sum -c StarMade-DynMap-v1.3.0.tar.gz.sha256`. Extract the map outside the game directory. From the extracted directory, set up the JDK and create a local configuration file.
 
 ```sh
 # If you use nvm, run nvm install and then nvm use from the project root.
@@ -27,9 +31,9 @@ In `config/local.json`, set `game.directory` to the directory containing `StarMa
 npm ci
 npm run build:assets -- config/local.json
 npm run build:client
-npm run build:release -- var/releases/v1.2.0 config/local.json
-node scripts/verify-release.js var/releases/v1.2.0
-ln -s releases/v1.2.0 var/current
+npm run build:release -- var/releases/v1.3.0 config/local.json
+node scripts/verify-release.js var/releases/v1.3.0
+ln -s releases/v1.3.0 var/current
 npm start
 ```
 
@@ -53,12 +57,14 @@ StarMade DynMap © 2026 InitSysRev is distributed under the [MIT license](LICENS
 
 ## Installing from a package
 
-Download `starmade-dynmap-1.2.0.tgz` and its SHA-256 checksum from the [GitHub release](https://github.com/blackcancer/StarMade-DynMap/releases/tag/v1.2.0). Place both files in an empty directory, then verify and extract the package.
+Download `starmade-dynmap-1.3.0.tgz` and its SHA-256 checksum from the [GitHub release](https://github.com/blackcancer/StarMade-DynMap/releases/tag/v1.3.0). Place both files in an empty directory, then verify and extract the package.
 
 ```sh
-sha256sum -c starmade-dynmap-1.2.0.tgz.sha256
-tar -xzf starmade-dynmap-1.2.0.tgz
+sha256sum -c starmade-dynmap-1.3.0.tgz.sha256
+tar -xzf starmade-dynmap-1.3.0.tgz
 cd package
 ```
 
 Follow the configuration and build instructions above. The package includes `npm-shrinkwrap.json` for `npm ci`. If your account has read access to GitHub Packages, you can also get `@blackcancer/starmade-dynmap` from `https://npm.pkg.github.com`.
+
+You can also download the same source package from npm with `npm pack starmade-dynmap@1.3.0`. Extract it and follow the build instructions above.
