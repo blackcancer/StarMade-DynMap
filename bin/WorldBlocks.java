@@ -52,6 +52,9 @@ public class WorldBlocks {
  }
  interface Sink { void write(int x,int y,int z,int i,short type,int orientation,boolean active)throws IOException; }
  static void blocks(int type,int gen,long seed,int side,float size,int[] bounds,Vector3i generatedSize,Sink sink)throws Exception{
+   generate(type,gen,seed,side,size,bounds,generatedSize,sink,null);
+ }
+ static void generate(int type,int gen,long seed,int side,float size,int[] bounds,Vector3i generatedSize,Sink sink,DataOutputStream columns)throws Exception{
    // The preview JVM has no Universe constructor. Decorations (notably cactus
    // branches) use its static RNG. Seed per fragment so standalone LOD and
    // whole-sector previews agree regardless of face generation order.
@@ -84,7 +87,7 @@ public class WorldBlocks {
      case 7->new WorldCreatorFloatingRockRockyMoreIceFactory(seed);
      default->new WorldCreatorFloatingRockRockyTempoFactory(seed);
     };
-   RequestData request=type==4 ? new RequestDataPlanet() : type==8 ? new RequestDataIcoPlanet() : new RequestDataAsteroid();
+   RequestData request=columns!=null ? new SectorTerrain.Columns() : type==4 ? new RequestDataPlanet() : type==8 ? new RequestDataIcoPlanet() : new RequestDataAsteroid();
    int total=0;
    for(int x=bounds[0];x<=bounds[3];x++)for(int z=bounds[2];z<=bounds[5];z++)for(int y=bounds[1];y<=bounds[4];y++){
      RemoteSegment s=new RemoteSegment(rock);
@@ -101,6 +104,10 @@ public class WorldBlocks {
        var structures=solid==-1 ? earth.generateSegment(s,request) : earth.generateSegmentUnderground(s,request,solid);
        if(structures!=null) structures.buildAll(s,(RequestDataIcoPlanet)request);
      }else factory.createWorld(rock,s,request);
+     if(columns!=null){
+       ((SectorTerrain.Columns)request).write(columns);
+       break; // The factory computes all eight vertical subchunks in one call.
+     }
      for(int i=0;i<32768;i++) if(data.getType(i)!=0){
        if(++total>1500000)throw new IOException("Terrain block budget exceeded");
        sink.write(x,y,z,i,data.getType(i),data.getOrientation(i),data.isActive(i));

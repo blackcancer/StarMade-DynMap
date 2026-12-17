@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 — 2026-12-17
+
+- Keep previews visible while browser workers build detailed geometry. Reuse models when moving between stations and docked turrets.
+- Render local lighting with StarMade-3D 1.6.0, match the Isanth materials and resolve sunlight by star system. CPU lighting is the default. Use `?lighting=webgpu` to try hardware tracing with CPU fallback.
+- Generate supported planetary terrain in the browser with StarMade-WorldGen and stream authorized model data in compact form.
+- Improve camera panning and limit server memory use when multiple administrators explore different areas.
+- Rebuild the assets and the full release before switching over.
+
 ## 1.3.0
 
 - Show a coarse preview first and refine visible models as the camera moves closer. Selected entities take priority.

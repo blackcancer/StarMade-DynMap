@@ -35,6 +35,9 @@ function merge(parts,typed){
 export class SegmentCache {
   constructor(limit=64*1024**2,typed=false){
     this.typed=typed;
+    this.terrainRecords=new Map();
+    this.terrainBytes=0;
+    this.terrainLimit=16*1024**2;
     this.limit=limit;
     this.entries=new Map();
     this.bytes=0;
@@ -71,8 +74,13 @@ export class SegmentCache {
     const decoded=new Map();
     function expand(segment){
       if(!segment)return;
-      if(!decoded.has(segment))decoded.set(segment,segmentFromStarMadeWords(segment));
-      return decoded.get(segment);
+      // Bound the live working set to one segment and its six face neighbours.
+      // Keep recently used neighbours even when the centre moves across a seam.
+      const current=decoded.get(segment) ?? segmentFromStarMadeWords(segment);
+      decoded.delete(segment);
+      if(decoded.size===7)decoded.delete(decoded.keys().next().value);
+      decoded.set(segment,current);
+      return current;
     }
     const resolve=(x,y,z)=>expand(index.get(segmentKey(x,y,z)));
     const grids=new Map();

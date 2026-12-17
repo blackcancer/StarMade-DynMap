@@ -56,7 +56,7 @@ export async function worldPlans(world, actual, rows) {
       if(!match) continue;
       side=Number(match[1]);
     }
-    const key='terrain:'+JSON.stringify({version:2,type,seed,gen,bounds,side,radius});
+    const key='terrain:'+JSON.stringify({version:type===4?3:2,type,seed,gen,bounds,side,radius});
     links[uid]=key;
     files.set(key,[]);
   }

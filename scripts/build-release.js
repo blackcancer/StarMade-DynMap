@@ -43,7 +43,7 @@ for(const part of ['LICENSE','package.json','index.js','src-java','src-node','bu
 execFileSync(process.execPath, ['-e', 'require(process.argv[1]);process.exit(0)', java]);
 await mkdir(path.join(output, 'runtime'));
 await cp(process.execPath, path.join(output, 'runtime/node')); await chmod(path.join(output, 'runtime/node'), 0o755);
-await build({ entryPoints: { main: 'bin/start.js', integration:'bin/integration.js', 'tracking-worker':'src/tracking-worker.js', 'lod-generator-worker': 'src/lod-generator-worker.js' },
+await build({ entryPoints: { main: 'bin/start.js', integration:'bin/integration.js', 'planet-worker':'bin/planet-worker.js', 'tracking-worker':'src/tracking-worker.js', 'lod-generator-worker': 'src/lod-generator-worker.js' },
   outdir: output, bundle: true, platform: 'node', format: 'esm', target: 'node24', packages: 'bundle',
   plugins: [{ name: 'native-jdbc', setup(builder) {
     builder.onResolve({filter:/starmade-db\/dist\/sdk\//},args=>({path:path.join(db,'dist/sdk',path.basename(args.path))}));
@@ -60,10 +60,10 @@ runtime.lod.cacheDirectory = config.cacheDir;
 runtime.database.cacheDirectory = config.databaseCacheDir;
 await writeFile(path.join(output, 'runtime.json'), JSON.stringify(runtime, null, 2) + '\n');
 const digest = await import('node:crypto');
-const files = ['terrain/WorldBlocks.class','terrain/WorldBlocks$Sink.class','terrain/SectorTerrain.class','terrain/data/IcoVectors.bin','main.js','integration.js','tracking-worker.js','lod-generator-worker.js','runtime.json','runtime/node','public/app.bundle.js','public/app.js','public/app.css','public/index.html','vendor/starmade-db/node_modules/java/build/Release/nodejavabridge_bindings.node'];
+const files = ['terrain/WorldBlocks.class','terrain/WorldBlocks$Sink.class','terrain/SectorTerrain.class','terrain/SectorTerrain$Columns.class','terrain/data/IcoVectors.bin','main.js','integration.js','planet-worker.js','tracking-worker.js','lod-generator-worker.js','runtime.json','runtime/node','public/app.bundle.js','public/blocks-worker.js','public/app.js','public/app.css','public/index.html','vendor/starmade-db/node_modules/java/build/Release/nodejavabridge_bindings.node'];
 for (const name of await readdir(path.join(output,'public/render-assets'))) files.push(`public/render-assets/${name}`);
 for (const name of await readdir('public/icons')) files.push('public/icons/' + name);
 const manifest = {};
 for (const name of files) manifest[name] = digest.createHash('sha256').update(await readFile(path.join(output, name))).digest('hex');
-await writeFile(path.join(output, 'release.json'), JSON.stringify({ version: '1.3.0', builtAt: new Date().toISOString(), files: manifest }, null, 2) + '\n');
+await writeFile(path.join(output, 'release.json'), JSON.stringify({ version: '1.4.0', builtAt: new Date().toISOString(), files: manifest }, null, 2) + '\n');
 console.log(output);

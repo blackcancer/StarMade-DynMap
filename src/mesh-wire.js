@@ -1,13 +1,13 @@
 // A small JSON descriptor followed by aligned GPU buffers. Both endpoints run
 // on little-endian hosts. Offsets are relative to the end of the descriptor.
-export function packMesh(mesh) {
+export function meshParts(mesh) {
   const buffers=[];
   let size=0;
   function field(values,Type){
     const array=values instanceof Type ? values : new Type(values);
     const offset=size;
     size+=array.byteLength;
-    buffers.push(array);
+    buffers.push(new Uint8Array(array.buffer,array.byteOffset,array.byteLength));
     return [offset,array.length];
   }
   const header={...mesh};
@@ -22,11 +22,17 @@ export function packMesh(mesh) {
     header.indices=field(mesh.indices,Uint32Array);
   }
   const json=new TextEncoder().encode(JSON.stringify(header));
-  let offset=4+Math.ceil(json.length/4)*4;
-  const bytes=new Uint8Array(offset+size);
+  const bytes=new Uint8Array(4+Math.ceil(json.length/4)*4);
   new DataView(bytes.buffer).setUint32(0,json.length,true);
   bytes.set(json,4);
-  for(const a of buffers){bytes.set(new Uint8Array(a.buffer,a.byteOffset,a.byteLength),offset);offset+=a.byteLength;}
+  return [bytes,...buffers];
+}
+
+export function packMesh(mesh) {
+  const parts=meshParts(mesh);
+  const bytes=new Uint8Array(parts.reduce((sum,p)=>sum+p.length,0));
+  let offset=0;
+  for(const part of parts){bytes.set(part,offset);offset+=part.length;}
   return bytes;
 }
 

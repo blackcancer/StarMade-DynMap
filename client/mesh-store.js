@@ -1,3 +1,4 @@
+import {requestModel} from '../src/client-blocks.js';
 // Only anonymous models explicitly marked public are persisted. A hit always
 // requires a fresh authorized response for this entity, level and digest.
 function transaction(db,mode,operation){
@@ -39,12 +40,12 @@ async function digest(buffer){
 export async function fetchMesh(fetcher,store,reference){
   const {url,name,priority}=reference;
   const request=url+'&format=mesh1&focus='+Number(priority===2);
-  if(!globalThis.crypto?.subtle)return fetcher(request);
+  if(!globalThis.crypto?.subtle)return requestModel(fetcher,request,"bake");
   const key=Array.from(name).reduce((h,c)=>(Math.imul(h,31)+c.charCodeAt(0))>>>0,0)%32;
   const cached=await store.get(key).catch(()=>null);
   const match=cached?.name===name && await digest(cached.buffer)===cached.digest;
   const query=request+(match?'&cached='+cached.digest:'');
-  const response=await fetcher(query);
+  const response=await requestModel(fetcher,query,"bake");
   // Drain pending responses before releasing the transfer slot.
   if(response.status===202)await response.arrayBuffer();
   if(response.status===204){

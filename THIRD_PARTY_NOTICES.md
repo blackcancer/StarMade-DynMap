@@ -39,3 +39,7 @@ SOFTWARE.
 npm installs StarMade-DB 2.5.2 under the MIT license (Copyright 2024 StarMade-DB Contributors). The npm lockfile verifies package integrity. The Signals mod is optional and distributed separately.
 
 npm installs the Three.js, StarMade-3D and StarMade-Decoder licenses in their respective packages. Retain these notices in derivative distributions.
+
+## StarMade-WorldGen
+
+The standalone build includes StarMade-WorldGen 0.3.0, copyright 2026 InitSysRev, under the [MIT license](LICENSE).

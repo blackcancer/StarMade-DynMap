@@ -1,3 +1,4 @@
+import {terrainCompression} from './forecasts.js';
 import {networkView} from './network.js';
 import {bookmarks,bookmarkScope} from './bookmarks.js';
 import {starAuth} from './star-auth.js';
@@ -15,6 +16,7 @@ const compress = promisify(gzip);
 const staticFiles = new Map([['/', ['index.html', 'text/html; charset=utf-8']],
   ['/icons/player.svg',['icons/player.svg','image/svg+xml']],
   ['/icons/dynmap.svg', ['icons/dynmap.svg', 'image/svg+xml']],
+  ['/blocks-worker.js',['blocks-worker.js','text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/app.css', ['app.css', 'text/css; charset=utf-8']],
   ['/app.bundle.js', ['app.bundle.js', 'text/javascript; charset=utf-8']]]);
@@ -28,6 +30,7 @@ const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 's
 
 /** Read-only map API. Only allowlisted game resources cross the HTTP boundary. */
 export function createMapServer(data, lod, config, assets, adminKey = '', authenticate=starAuth(), generateTerrain) {
+  const compressTerrain=terrainCompression(compress);
   const publicDir = config.publicDir;
   const server = createServer(async (request, response) => {
     const gzipAccepted=/\bgzip\b/.test(request.headers['accept-encoding'] ?? '');
@@ -38,6 +41,7 @@ export function createMapServer(data, lod, config, assets, adminKey = '', authen
       if(transfer?.digest){
         headers['x-mesh-digest']=transfer.digest;
         headers['x-mesh-revision']=transfer.revision;
+        if(transfer.blocks)headers['x-mesh-format']='blocks1';
         if(transfer.persist)headers['x-mesh-public']='1';
       }
       if(transfer?.compressed)headers['content-encoding']='gzip';
@@ -155,15 +159,18 @@ export function createMapServer(data, lod, config, assets, adminKey = '', authen
         const identity = player ? await data.entity(model[1]) : await data.modelIdentity(model[1]);
         if (!identity || !published(identity) || (!admin&&data.tracking?.hidden(model[1],identity.uid))) return send(404, { error: 'Entity not found' });
         const level=Number(url.searchParams.get('level') ?? 4);
-        const binary=url.searchParams.get('format')==='mesh1';
+        const blocks=url.searchParams.get('format')==='blocks1' ||
+          (admin && level===0 && lod.adaptive && url.searchParams.get('client')==='blocks1');
+        if(blocks && (!admin || level!==0 || !lod.adaptive))return send(403,{error:'Admin native models only'});
+        const binary=blocks || url.searchParams.get('format')==='mesh1';
         const priority=url.searchParams.get('focus')==='1'?2:1;
-        const result=await lod.model(identity,level,gzipAccepted,binary,priority);
+        const result=await lod.model(identity,blocks?'blocks':level,gzipAccepted,binary,priority);
         if(result.digest){
           const persist=!admin && !player;
           if(persist && url.searchParams.get('cached')===result.digest){
             return send(204,Buffer.alloc(0),'application/octet-stream',undefined,{digest:result.digest,revision:result.revision,persist});
           }
-          return send(200,null,'application/octet-stream',undefined,{...result,persist});
+          return send(200,null,'application/octet-stream',undefined,{...result,persist,blocks});
         }
         return send(result.status,result.body,undefined,undefined,result);
       }
@@ -179,8 +186,13 @@ export function createMapServer(data, lod, config, assets, adminKey = '', authen
         if(!terrain)return send(200,await withPlayers(result,view));
         const item=result.forecasts?.find(p=>coordinateKey(p)===coordinateKey(view));
         if(!item || ![1,2,7].includes(item.kind))return send(404,{error:'Unknown sector'});
-        const bytes=await generateTerrain(item);
-        return bytes ? send(200,bytes,'application/octet-stream') : send(202,{pending:true});
+        const recipe=admin && item.kind===2 && url.searchParams.get('client')==='planet2';
+        const bytes=await generateTerrain(recipe?{...item,recipe:true}:item);
+        if(!bytes)return send(202,{pending:true});
+        if(gzipAccepted && bytes.length>1024){
+          return send(200,null,'application/octet-stream',undefined,{bytes:await compressTerrain(bytes),compressed:true});
+        }
+        return send(200,bytes,'application/octet-stream');
       }
       const character=url.pathname.match(/^\/api\/entity\/(player:\d{1,19})$/);
       if(character){

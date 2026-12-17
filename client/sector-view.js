@@ -1,3 +1,5 @@
+import {surfaceLighting} from './sunlight.js';
+import {requestPlanet} from '../src/client-planet.js';
 import * as THREE from 'three';
 import {addDetails,disposeGeometry} from './native-view.js';
 import {getStarMadeLodOrientationQuaternion} from 'starmade-3d';
@@ -42,35 +44,80 @@ function material(layer,redraw) {
   return textures.get(layer);
 }
 
-// Batch exposed faces into indexed quads. Keep each block relative to its own plate.
+// Batch indexed faces per atlas. Keep each block relative to its own plate.
 const sides=['right','left','top','bottom','front','back'];
-const axis=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
-const corners=axis.map(([x,y,z])=>{
-  const right=[Math.abs(y)+z,0,-x], up=[0,1-Math.abs(y),-y];
-  return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>right.map((r,j)=>r*u+up[j]*v));
-});
-function surface(values,layer,redraw) {
-  const count=values.length/6;
-  const g=new THREE.BufferGeometry(),indices=new Uint32Array(6*count);
-  const position=new Float32Array(count*12),normal=new Int8Array(count*12),uv=new Uint16Array(count*8);
-  for(let i=0;i<count;i++){
-    const a=6*i,k=4*i,j=values[a+3],n=axis[j];
-    indices[a]=k;indices[a+1]=k+1;indices[a+2]=k+2;
-    indices[a+3]=k;indices[a+4]=k+2;indices[a+5]=k+3;
-    for(let b=0;b<4;b++){
-      for(let d=0;d<3;d++){
-        position[3*(k+b)+d]=values[a+d]+(n[d]+corners[j][b][d])*.5;
-        normal[3*(k+b)+d]=n[d]*127;
-      }
-      uv[2*(k+b)]=values[a+4]*4096+(b===1||b===2?4056:40);
-      uv[2*(k+b)+1]=values[a+5]*4096+(b>=2?4056:40);
-    }
+const faceMaterials=new Map();
+function faceShader(shader){
+  // Low three bits select a side, followed by two four-bit atlas coordinates.
+  shader.vertexShader='attribute float faceCode;\n'+shader.vertexShader
+    .replace('#include <uv_vertex>',`
+      vec2 corner=vec2((gl_VertexID+1)&2,gl_VertexID&2)-1.;
+      vec4 faceData=vec4(position/16.,faceCode);
+      vec3 faceNormal=vec3(0.);
+      faceNormal[int(mod(faceData.w,8.)/2.)]=1.-2.*mod(faceData.w,2.);
+      vec2 tile=vec2(mod(floor(faceData.w/8.),16.),floor(faceData.w/128.));
+      vMapUv=(tile*4096.+2048.+corner*2008.)/65535.;
+    `)
+    .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=faceNormal;')
+    .replace('#include <begin_vertex>',`
+      vec3 right=vec3(abs(faceNormal.y)+faceNormal.z,0.,-faceNormal.x);
+      vec3 up=vec3(0.,1.-abs(faceNormal.y),-faceNormal.y);
+      vec3 transformed=faceData.xyz+.5*(faceNormal+corner.x*right+corner.y*up);
+    `);
+}
+
+// GPU corners are absent from the position buffer. Test the exposed planes in plate space.
+function pickFace(caster,hits){
+  const ray=caster.ray.clone().applyMatrix4(this.matrixWorld.clone().invert());
+  if(!ray.intersectsBox(this.geometry.boundingBox))return;
+  const {position,faceCode}=this.geometry.attributes,point=new THREE.Vector3();
+  let closest=Infinity;
+  for(let i=0;i<position.count;i+=4){
+    const side=faceCode.getX(i)&7,d=side>>1,sign=1-2*(side&1);
+    const dir=ray.direction.getComponent(d);
+    if(dir*sign>=0)continue;
+    const t=(position.getComponent(i,d)/16+.5*sign-ray.origin.getComponent(d))/dir;
+    if(t<0||t>=closest)continue;
+    ray.at(t,point);
+    const a=(d+1)%3,b=(d+2)%3;
+    if(Math.abs(point.getComponent(a)-position.getComponent(i,a)/16)<=.5&&Math.abs(point.getComponent(b)-position.getComponent(i,b)/16)<=.5)closest=t;
   }
+  if(closest===Infinity)return;
+  ray.at(closest,point).applyMatrix4(this.matrixWorld);
+  const distance=point.distanceTo(caster.ray.origin);
+  if(distance>=caster.near&&distance<=caster.far)hits.push({object:this,point,distance});
+}
+
+function surface(values,layer,redraw) {
+  // Large indexed draws avoid the per-instance overhead of tiny quads
+  // on software WebGL. Centres are exact sixteenths for all four levels.
+  const g=new THREE.BufferGeometry(),count=values.length/4;
+  const vertices=new Int16Array(16*count),indices=new Uint32Array(6*count);
+  for(let i=0;i<count;i++){
+    const v=i*4;
+    for(let k=0;k<4;k++){
+      const offset=(v+k)*4;
+      vertices[offset]=values[v]*16;
+      vertices[offset+1]=values[v+1]*16;
+      vertices[offset+2]=values[v+2]*16;
+      vertices[offset+3]=values[v+3];
+    }
+    const a=6*i;
+    indices[a]=v;indices[a+1]=v+1;indices[a+2]=v+2;
+    indices[a+3]=v;indices[a+4]=v+2;indices[a+5]=v+3;
+  }
+  const buffer=new THREE.InterleavedBuffer(vertices,4);
+  g.setAttribute('position',new THREE.InterleavedBufferAttribute(buffer,3,0));
+  g.setAttribute('faceCode',new THREE.InterleavedBufferAttribute(buffer,1,3));
   g.setIndex(new THREE.BufferAttribute(indices,1));
-  g.setAttribute('position',new THREE.BufferAttribute(position,3));
-  g.setAttribute('normal',new THREE.BufferAttribute(normal,3,true));
-  g.setAttribute('uv',new THREE.BufferAttribute(uv,2,true));
-  return new THREE.Mesh(g,material(layer,redraw));
+  if(!faceMaterials.has(layer)){
+    const faces=material(layer,redraw).clone();
+    faces.onBeforeCompile=faceShader;
+    faceMaterials.set(layer,faces);
+  }
+  const mesh=new THREE.Mesh(g,faceMaterials.get(layer));
+  mesh.raycast=pickFace;
+  return mesh;
 }
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
 async function build(bytes,step,redraw) {
@@ -116,7 +163,7 @@ async function build(bytes,step,redraw) {
         const id=block?.textures[sides[j]]??0, layer=Math.floor(id/256);
         if(!layers.has(layer))layers.set(layer,[]);
         const shift=(step-1)/(2*step);
-        layers.get(layer).push(u+shift,v+shift,w+shift,j,id%16,15-Math.floor(id%256/16));
+        layers.get(layer).push(u+shift,v+shift,w+shift,j+8*(id%16)+128*(15-Math.floor(id%256/16)));
       }
     }
     for(const [layer,values] of layers){
@@ -129,13 +176,15 @@ async function build(bytes,step,redraw) {
     await addDetails(piece,details);
     await pause();
   }
-  return {root,update(){},dispose(){root.removeFromParent();root.traverse(disposeGeometry);}};
+  const light=surfaceLighting(root);
+  return {root,update(camera,renderer,offsets){light.update(offsets);},dispose(){light.dispose();root.removeFromParent();root.traverse(disposeGeometry);}};
 }
 export function sectorLoader(fetcher,redraw){
   let current;
   async function request(p){
     for(let i=0;i<60;i++){
-      const r=await fetcher('/api/terrain?'+new URLSearchParams({x:p.x,y:p.y,z:p.z}));
+      const url='/api/terrain?'+new URLSearchParams({x:p.x,y:p.y,z:p.z});
+      const r=p.kind===2 ? await requestPlanet(fetcher,url) : await fetcher(url);
       if(r.status===202){await new Promise(resolve=>setTimeout(resolve,1500));continue;}
       if(!r.ok)throw Error('Terrain indisponible');
       return r.arrayBuffer();

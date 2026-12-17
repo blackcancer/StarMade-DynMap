@@ -45,3 +45,18 @@ export function stellarPositions(x,y,z,type,hex){
   const mean=key=>points.reduce((sum,p)=>sum+p[key],0)/points.length;
   return [{x:mean('x'),y:mean('y'),z:mean('z')}];
 }
+
+// terrainCache returns the same immutable buffer until the sector changes.
+// Key by object identity so replacing a sector also invalidates its gzip bytes.
+export function terrainCompression(compress){
+  const packed=new WeakMap();
+  return bytes=>{
+    if(!packed.has(bytes)){
+      packed.set(bytes,compress(bytes,{level:1}).catch(error=>{
+        packed.delete(bytes);
+        throw error;
+      }));
+    }
+    return packed.get(bytes);
+  };
+}

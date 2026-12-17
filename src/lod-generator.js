@@ -1,3 +1,4 @@
+import {blockParts} from './block-wire.js';
 import {terrain} from './terrain.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -14,7 +15,7 @@ export async function generateLodLevels(sources, load = readFile, definitions = 
   // source bytes, including when another entity uses the same blueprint.
   const key=JSON.stringify([recipe,sources.map(s=>s.hash)]);
   const retained=cache?.snapshot?.key===key;
-  const segments=retained ? cache.snapshot.segments : recipe ? terrain(recipe,runtime) : [];
+  const segments=retained ? cache.snapshot.segments : recipe ? await terrain(recipe,runtime,cache) : [];
   for (const source of sources) {
     const bytes = await load(source.path);
     const limit = source.large ? 16777216 : 8388608;
@@ -37,12 +38,13 @@ export async function generateLodLevels(sources, load = readFile, definitions = 
       else if (event.status !== 'complete') throw new Error(event.diagnostics[0].message);
     }
   }
-  if(cache && segments.length<=32)cache.snapshot={key,segments};
+  if(cache && !recipe && segments.length<=32)cache.snapshot={key,segments};
   const palette = new Map(definitions.filter(block => block.lodColor).map(block => [block.id, { color: block.lodColor }]));
   const levels = {};
   const material=type=>palette.get(type);
   for(const cellSize of requested){
-    if(cache && !recipe && segments.length)levels[cellSize]=cache.build(segments,cellSize,definitions,material);
+    if(cellSize==='blocks')levels.blocks=blockParts(segments);
+    else if(cache && (!recipe || cache.typed) && segments.length)levels[cellSize]=cache.build(segments,cellSize,definitions,material);
     else levels[cellSize]=cellSize
       ? createStarMadeBlueprintLod({segments,cellSize,palette:material})
       : createNativeEntityGeometry(segments,definitions);

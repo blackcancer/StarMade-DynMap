@@ -12,6 +12,7 @@ export class LiveMapData {
     this.current = null; this.snapshot = null; this.refreshPromise = null; this.timer = null; this.closed = false; this.readers = new Map();
     this.lastError = false;
     this.verifiedAt = null;
+    this.inflight=new WeakMap();
     this.tracking=new Tracking(()=>this.invalidate());
   }
   // Coalesce bursts without postponing refresh indefinitely. A commit arriving
@@ -74,13 +75,24 @@ export class LiveMapData {
       return method === 'viewport' ? { ...result, snapshotAt: snapshot.capturedAt, verifiedAt: this.verifiedAt, databaseDegraded: this.lastError } : result;
     } finally { readers.delete(pending); if (!readers.size) this.readers.delete(data); }
   }
+  // Share database work only until the query settles. Projection and
+  // authorization still run separately for each HTTP request.
+  share(method,...args){
+    const reader=this.current;
+    if(!reader)return this.read(method,...args);
+    let jobs=this.inflight.get(reader);
+    if(!jobs){jobs=new Map();this.inflight.set(reader,jobs);}
+    const key=JSON.stringify([method,this.tracking.revision,...args]);
+    if(!jobs.has(key))jobs.set(key,this.read(method,...args).finally(()=>jobs.delete(key)));
+    return jobs.get(key);
+  }
   home(admin) { return this.read('home',admin); }
-  viewport(view,restricted) { return this.read('viewport', view,restricted); }
-  players() { return this.read('players'); }
-  systems() { return this.read('systems'); }
+  viewport(view,restricted) { return this.share('viewport',view,restricted); }
+  players() { return this.share('players'); }
+  systems() { return this.share('systems'); }
   search(text, includeUid, visible) { return this.read('search', text, includeUid, visible); }
   entity(id,restricted) { return this.read('entity', id,restricted); }
-  modelIdentity(id) { return this.read('modelIdentity', id); }
+  modelIdentity(id) { return this.share('modelIdentity',id); }
   async close() {
     this.closed = true; clearInterval(this.timer);clearTimeout(this.pending);
     await this.tracking.close();

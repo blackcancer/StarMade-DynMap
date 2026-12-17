@@ -2,10 +2,11 @@ import {unpackMesh} from './mesh-wire.js';
 import {trimLods} from './maintenance.js';
 import { npcPlan } from './map-view.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { watch } from 'node:fs';
-import { lstat, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { createReadStream, watch } from 'node:fs';
+import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { gzip } from 'node:zlib';
+import { pipeline } from 'node:stream/promises';
+import { createGzip, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { blueprintModelCatalog, entityModelCatalog } from './entity-model.js';
@@ -16,7 +17,7 @@ async function stamp(filename){
   return [dev,ino,size,mtimeNs,ctimeNs].join(':');
 }
 
-const VERSION = 'dynmap-entity-native/7-decoder2.5.4-3d1.5.0';
+const VERSION = 'dynmap-entity-native/8-decoder2.5.4-3d1.6.0';
 const LEVELS = [0, 1, 2, 4];
 const hash = value => createHash('sha256').update(value).digest('hex');
 
@@ -31,46 +32,56 @@ async function describe(files, extended) {
 }
 
 // A worker owns one catalogue and one bounded segment cache for its lifetime.
-function runGenerator(manager,entry,requested) {
+function runGenerator(manager,entry,requested,output) {
   const recipe=entry.name.startsWith('terrain:') ? JSON.parse(entry.name.slice(8)) : null;
   const {definitions,runtime,adaptive}=manager;
   return new Promise((resolve,reject)=>{
     let worker=[...manager.generators].find(w=>!w.task);
     if(!worker){
       worker=new Worker(new URL('./lod-generator-worker.js',import.meta.url),{
-        workerData:{definitions,runtime,adaptive},execArgv:[],resourceLimits:{maxOldGenerationSizeMb:2560}
+        workerData:{definitions,runtime,adaptive,lowMemory:manager.lowMemory},execArgv:[],resourceLimits:{maxOldGenerationSizeMb:manager.lowMemory?256:2560}
       });
       manager.generators.add(worker);
       worker.on('message',value=>{
         const task=worker.task;
         worker.task=null;
+        if(manager.lowMemory)worker.idle=setTimeout(()=>{
+          manager.generators.delete(worker);
+          void worker.terminate();
+        },manager.idleMs).unref();
         if(value.error)task.reject(new Error(value.error));
         else task.resolve(value);
       });
       worker.on('error',error=>{worker.failure=error;});
       worker.on('exit',code=>{
+        clearTimeout(worker.idle);
         manager.generators.delete(worker);
         if(!worker.task)return;
         if(manager.closed)worker.task.resolve(null);
         else worker.task.reject(worker.failure ?? new Error('LOD generator exited '+code));
       });
     }
+    clearTimeout(worker.idle);
     worker.task={resolve,reject};
-    worker.postMessage({sources:entry.sources,recipe,requested});
+    worker.postMessage({sources:entry.sources,recipe,requested,output});
   });
 }
 
 /** Watches source regions, generates immutable LOD snapshots, and serves only current revisions. */
 export class EntityLodManager {
-  constructor({ adaptive=false, worldDir, cacheDir, responseBudget=64*1024**2, budget=4*1024**3, intervalMs = 10000, resolve, runtime, definitions = [], onError = error => console.error('LOD generator:', error) }) {
+  constructor({ adaptive=false, lowMemory=false, worldDir, cacheDir, responseBudget=64*1024**2, budget=4*1024**3, intervalMs = 10000, resolve, runtime, definitions = [], onError = error => console.error('LOD generator:', error) }) {
     this.adaptive=adaptive;
+    this.lowMemory=lowMemory;
+    this.idleMs=10000;
     this.busy=new Set();
     this.worldDir = worldDir; this.resolve=resolve; this.runtime=runtime;
     this.definitions = definitions;
     this.responses=new Map();
     this.transfers=new Map();
+    this.encoding=0;
+    this.waiting=[];
     this.responseBytes=0;
-    this.responseBudget=responseBudget;
+    this.responseBudget=lowMemory?Math.min(responseBudget,16*1024**2):responseBudget;
     this.cacheDir = cacheDir;
     this.budget=budget;this.nextTrim=0;
     this.intervalMs = intervalMs;
@@ -136,7 +147,7 @@ export class EntityLodManager {
           aliases.set(signature,name);
         }
         const revision = hash(JSON.stringify([VERSION,this.adaptive,paletteHash,
-          files.length ? sources.map(source=>source.hash) : key]));
+          files.length ? sources.map(source=>source.hash) : [key,"compact-terrain-v1"]]));
         const previous = this.entries.get(key);
         const entry = previous?.revision === revision && previous.sources.every((v,i)=>v.path===sources[i].path) ? previous : { key, kind, name, sources, revision, hashes:{}, target:4, priority:0, status: 'pending', error: null };
         entry.shared=false;
@@ -216,7 +227,7 @@ export class EntityLodManager {
       this.queue.sort((a,b)=>this.entries.get(b)?.priority-this.entries.get(a)?.priority);
       const key=this.queue.find(k=>{
         const e=this.entries.get(k);
-        return !e || (!this.busy.has(e.revision) && (!jobs.size || (this.adaptive && e.priority && jobs.size<2)));
+        return !e || (!this.busy.has(e.revision) && (!jobs.size || (this.adaptive && !this.lowMemory && e.priority && jobs.size<2)));
       });
       if(key===undefined){
         await new Promise(resolve=>{this.wake=resolve;});
@@ -244,7 +255,7 @@ export class EntityLodManager {
   async processEntry(entry){
     const {key}=entry;
     try{
-      if(entry.shared && !entry.refresh && await this.validManifest(entry) && entry.hashes[entry.target]){
+      if(entry.shared && !entry.wantBlocks && !entry.refresh && await this.validManifest(entry) && entry.hashes[entry.target]){
         entry.status='ready';
         return;
       }
@@ -252,7 +263,8 @@ export class EntityLodManager {
       entry.refresh=false;
       await this.generate(entry);
       if(this.closed || this.entries.get(key)!==entry)return;
-      if(this.adaptive && !entry.hashes[entry.target]){
+      if(entry.hashes.blocks)entry.wantBlocks=false;
+      if(this.adaptive && (entry.wantBlocks || !entry.hashes[entry.target])){
         this.active.delete(entry);
         this.enqueue(key);
       }else{
@@ -270,20 +282,24 @@ export class EntityLodManager {
   }
 
   async generate(entry) {
-    const requested=this.adaptive ? [[4,2,1,0].find(level=>!entry.hashes[level]) ?? entry.target] : LEVELS;
-    const result=await runGenerator(this,entry,requested);
-    if (this.closed || this.entries.get(entry.key) !== entry) return;
-    const {levels,reused}=result;
-    entry.reused=reused;
-    const directory = this.cachePath(entry);
-    await mkdir(directory, { recursive: true });
+    const requested=entry.wantBlocks && entry.hashes[4] ? ['blocks'] : this.adaptive ? [[4,2,1,0].find(level=>!entry.hashes[level]) ?? entry.target] : LEVELS;
+    const output=Object.fromEntries(requested.map(level=>[level,path.join(this.cacheDir,`${level}.${randomUUID()}.tmp`)]));
+    let directory;
     const hashes = {...entry.hashes};
-    for (const level of requested) {
-      const {body,digest} = levels[level];
-      hashes[level] = digest;
-      const temporary = path.join(directory, `${level}.${randomUUID()}.tmp`);
-      await writeFile(temporary, body, { flag: 'wx' });
-      await rename(temporary, this.meshPath(directory,level));
+    // Keep ownership of publication here. The worker writes the individual
+    // buffers directly, without allocating a second copy of the complete hull.
+    try{
+      const result=await runGenerator(this,entry,requested,output);
+      if (this.closed || this.entries.get(entry.key) !== entry) return;
+      entry.reused=result.reused;
+      directory=this.cachePath(entry);
+      await mkdir(directory,{recursive:true});
+      for (const level of requested) {
+        hashes[level]=result.levels[level].digest;
+        await rename(output[level],this.meshPath(directory,level));
+      }
+    }finally{
+      await Promise.all(Object.values(output).map(file=>rm(file,{force:true})));
     }
     if (this.closed || this.entries.get(entry.key) !== entry) return;
     const current = await describe(entry.sources.map(source => source.path),entry.name.startsWith('ref-'));
@@ -325,7 +341,7 @@ export class EntityLodManager {
       return cached;
     }
     if(this.transfers.has(key))return this.transfers.get(key);
-    const pending=this.encode(entry,level,encoded,file,manifestFile,binary);
+    const pending=this.encodeQueued(entry,level,encoded,file,manifestFile,binary);
     this.transfers.set(key,pending);
     try{
       const value=await pending;
@@ -343,13 +359,36 @@ export class EntityLodManager {
     }finally{this.transfers.delete(key);}
   }
 
+  // The pending promise is shared before the first read. Do not retain
+  // a raw mesh and gzip scratch buffers for every simultaneous cache miss.
+  async encodeQueued(...args){
+    if(this.encoding<2)this.encoding++;
+    else await new Promise(resolve=>this.waiting.push(resolve));
+    try{return await this.encode(...args);}
+    finally{
+      const next=this.waiting.shift();
+      if(next)next();
+      else this.encoding--;
+    }
+  }
+
   async encode(entry,level,encoded,file,manifestFile,binary){
     const manifest=JSON.parse(await readFile(manifestFile,'utf8'));
+    if(binary && encoded){
+      const fingerprint=createHash('sha256'),chunks=[];
+      const input=createReadStream(file,{highWaterMark:256*1024});
+      input.on('data',chunk=>fingerprint.update(chunk));
+      await pipeline(input,createGzip({level:1,chunkSize:65536}),async stream=>{
+        for await(const chunk of stream)chunks.push(chunk);
+      });
+      const digest=fingerprint.digest('hex');
+      if(manifest.revision!==entry.revision || digest!==manifest.hashes[level])throw Error('Invalid model snapshot');
+      return {bytes:Buffer.concat(chunks),compressed:true,digest,revision:entry.revision};
+    }
     const mesh=await readFile(file);
     if(manifest.revision!==entry.revision || hash(mesh)!==manifest.hashes[level])throw Error('Invalid model snapshot');
     if(binary){
-      const bytes=encoded ? await compress(mesh,{level:1}) : mesh;
-      return {bytes,compressed:encoded,digest:manifest.hashes[level],revision:entry.revision};
+      return {bytes:mesh,compressed:false,digest:manifest.hashes[level],revision:entry.revision};
     }
     const json=this.adaptive ? Buffer.from(JSON.stringify(unpackMesh(mesh.buffer.slice(mesh.byteOffset,mesh.byteOffset+mesh.length)),
       (_,v)=>ArrayBuffer.isView(v)?Array.from(v):v)) : mesh;
@@ -361,14 +400,15 @@ export class EntityLodManager {
   }
 
   async model(identity, level, encoded, binary=false, priority=1) {
-    if (!LEVELS.includes(level)) throw new RangeError('Invalid LOD level');
+    if (level!=='blocks' && !LEVELS.includes(level)) throw new RangeError('Invalid LOD level');
     const actual = this.entries.get(`entity:${identity.uid}`);
     const blueprint = this.links ? this.links[identity.uid] : npcPlan(identity);
     const entry = actual ?? (blueprint && this.entries.get(`blueprint:${blueprint}`));
     if (!entry) return { status: 404, body: { error: 'Entity model unavailable' } };
-    if (entry.status === 'error') return { status: 503, body: { error: 'LOD generation failed' } };
+    if (entry.status === 'error' && !entry.hashes[level]) return { status: 503, body: { error: 'LOD generation failed' } };
     if(this.adaptive && !entry.hashes[level]){
-      entry.target=Math.min(entry.target,level);
+      if(level==='blocks')entry.wantBlocks=true;
+      else entry.target=Math.min(entry.target,level);
       entry.priority=Math.max(entry.priority,priority);
       entry.status='pending';
       this.enqueue(entry.key);
@@ -382,6 +422,7 @@ export class EntityLodManager {
       return {status:200,body:JSON.parse(value.bytes.toString())};
     } catch (error) {
       entry.refresh=true;
+      if(level==='blocks')entry.wantBlocks=true;
       delete entry.hashes?.[level];
       entry.status = 'pending'; this.enqueue(entry.key);
       return { status: 202, body: { status: 'generating', revision: entry.revision } };

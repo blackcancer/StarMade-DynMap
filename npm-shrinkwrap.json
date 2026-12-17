@@ -1,15 +1,15 @@
 {
   "name": "starmade-dynmap",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "starmade-dynmap",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "license": "MIT",
       "dependencies": {
-        "starmade-3d": "1.5.0",
+        "starmade-3d": "1.6.0",
         "starmade-db": "2.5.2",
         "starmade-decoder": "2.5.4",
         "three": "0.164.1"
@@ -1162,9 +1162,9 @@
       }
     },
     "node_modules/starmade-3d": {
-      "version": "1.5.0",
-      "resolved": "https://registry.npmjs.org/starmade-3d/-/starmade-3d-1.5.0.tgz",
-      "integrity": "sha512-XAArSTNK2r8Hqs0N3XeH1mppgXkAErYrDMEz3hgDSVJ9Kk4qDw67MUKUXIgMObhwU3EjHTjOh5xuopsCpnREsw==",
+      "version": "1.6.0",
+      "resolved": "https://registry.npmjs.org/starmade-3d/-/starmade-3d-1.6.0.tgz",
+      "integrity": "sha512-g+IGGVnQAOTrWPLQikdb5GGH6fYWNxwtJ/3L77Eh+kNckAgJdyJUzVw5tzeBcwPdM42SknQ3XpK9O3zIWFbGhg==",
       "license": "MIT",
       "engines": {
         "node": ">=24.0.0"

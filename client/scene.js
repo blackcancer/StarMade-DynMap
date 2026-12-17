@@ -13,9 +13,11 @@ export {parseSector,routeMetrics,validSector,sectorCenter} from '../src/navigati
 import {sectorLoader} from './sector-view.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {ViewCache} from './view-cache.js';
 import {Fleet,previewView} from './fleet.js';
 import {MeshStore,fetchMesh} from './mesh-store.js';
 import {createSight} from './sight.js';
+import {stellarIndex,sunlight} from '../src/solar.js';
 import {star} from './stars.js';
 import { markerGroups, screenGrid, category, coordinateKey, systemOf, entityPosition, modelIdentity, displayLevel, groupingRadius, physicalSpan, metresToSectors, projectedSpan } from '../src/map-view.js';
 import { createNativeEntityView } from './native-view.js';
@@ -88,6 +90,7 @@ export class GalaxyScene {
         else this.callbacks.onSelect(group[0].entity);
       }, event.detail && !this.ring.touch ? 340 : 0);
     });
+    this.drawnTarget=new THREE.Vector3();
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
     this.controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
@@ -99,8 +102,8 @@ export class GalaxyScene {
     this.controls.addEventListener('change', () => { this.drawDirty = true; });
     this.controls.addEventListener('start', () => { this.ring.close(); this.pendingFocus = null; });
     this.controls.addEventListener('end', () => this.callbacks.onMove(this.controls.target));
-    this.scene.add(new THREE.AmbientLight(0xc3d5ee, 2));
-    const light = new THREE.DirectionalLight(0xffffff, 3); light.position.set(12, 18, 10); this.scene.add(light);
+    this.scene.add(new THREE.AmbientLight(0xffffff, .45));
+    this.sunIndex=new Map();this.starSystems=[];
     this.entityGroup = new THREE.Group(); this.scene.add(this.entityGroup);
     this.systemGroup = new THREE.Group(); this.scene.add(this.systemGroup);
     this.entities = new Map(); this.systems = new Map();
@@ -154,6 +157,7 @@ export class GalaxyScene {
   resize() {
     this.ring.close();
     const width = Math.max(1, this.container.clientWidth), height = Math.max(1, this.container.clientHeight);
+    this.viewportHeight=height;
     this.drawDirty=true; this.camera.aspect = width / height; this.camera.updateProjectionMatrix(); this.renderer.setSize(width, height);
   }
   pick(event) {
@@ -272,15 +276,20 @@ export class GalaxyScene {
       if(progress===1)this.moving.delete(marker);
       this.drawDirty=true;
     }
+    // OrbitControls can move 0.001 sectors (16 m) before emitting change.
+    // Accumulate subpixel pan against the last drawn target, including inertia.
+    const targetDistance=this.camera.position.distanceTo(this.controls.target);
+    const tolerance=.02*targetDistance/(this.viewportHeight*this.camera.projectionMatrix.elements[5]);
+    if(this.drawnTarget.distanceToSquared(this.controls.target)>tolerance*tolerance)this.drawDirty=true;
     if (!this.drawDirty && this.lastFlags === [this.showGrid,this.showModels,this.selected?.id].join() && performance.now() - this.lastCheck < 150) return;
     this.lastCheck=performance.now();
     this.lastFlags = [this.showGrid,this.showModels,this.selected?.id].join();
     const points = [];
     const width = this.container.clientWidth;
-    const targetDistance=this.camera.position.distanceTo(this.controls.target);
     this.camera.near=Math.max(0.01/this.config.sectorSize,targetDistance/10000);
     this.camera.far=Math.max(1000,targetDistance*20);this.camera.updateProjectionMatrix();
     const camera=this.viewCamera=projection(this,targetDistance);
+    camera.updateMatrixWorld(true);
     this.range.position.copy(this.rangeOrigin??this.controls.target);
     const height = Math.max(this.container.clientHeight, 1);
     let meshes = 0, visible = 0, native = 0, icons = 0, screenIcons = 0;
@@ -295,7 +304,13 @@ export class GalaxyScene {
       const depth = -viewPoint.z;
       const span = data.modelSpan ?? physicalSpan(data.entity) / this.config.sectorSize;
       const pixels = projectedSpan(span, this.orthographic?targetDistance:depth, height, this.camera.fov)*this.lodScale;
-      data.wanted = !data.entity.lastSeen && this.showModels && depth > 0 ? displayLevel(Math.max(0,(viewPoint.length()-span/2)*this.config.sectorSize)/this.lodScale, pixels, data.modelLevel, icon.visible) : null;
+      // A turret can be in front of the camera while the station centre
+      // is behind it. Keep an intersecting hull visible at close range.
+      data.wanted = !data.entity.lastSeen && this.showModels && (depth > 0 || depth > -span/2 && data.modelView && viewPoint.length()<span) ? displayLevel(Math.max(0,(viewPoint.length()-span/2)*this.config.sectorSize)/this.lodScale, pixels, data.modelLevel, icon.visible) : null;
+      // The inspection camera frames the hull at 2.5 spans. Large stations
+      // can fill the screen while the surface is still over 250 metres away.
+      if(category(data.entity)==='station' && data.entity.id===this.selected?.id && data.wanted!=null &&
+         pixels>=112 && viewPoint.length()<=span*(data.modelLevel===0?3:2.6))data.wanted=0;
       const ready = Boolean(data.modelView && data.wanted !== null);
       icon.visible = !ready;
       if (icon.visible) {
@@ -309,7 +324,9 @@ export class GalaxyScene {
       if(data.modelView) {
         data.modelView.root.visible=ready;
         if(ready) {
-          data.modelView.update(camera);
+          const offsets=this.lightOffsets(data.entity,marker.position);
+          data.modelView.update(camera,this.renderer,offsets,this.config.sectorSize,
+            data.entity.id===this.selected?.id?2048:512);
           meshes++;
           if(data.modelLevel===0) native++;
         }
@@ -327,6 +344,7 @@ export class GalaxyScene {
     if (performance.now() - this.modelTimer >= 145) { this.modelTimer = performance.now(); this.loadNearbyModels(); }
     const cameraState=[...this.camera.position.toArray().map(value=>value.toFixed(9)),...this.camera.quaternion.toArray().map(value=>value.toFixed(7)),this.showModels,this.showGrid,meshes,native,this.selected?.id,this.mode].join(':');
     if(cameraState!==this.lastCameraState || (!selected?.userData.entity.terrain && performance.now()-(this.lastDraw??0)>250) || this.drawDirty) {
+      this.drawnTarget.copy(this.controls.target);
       this.lastCameraState=cameraState;this.lastDraw=performance.now();this.drawDirty=false;
       this.container.dataset.sight=this.sight.update(camera,width,height,width<=760?104:112,this.showSight);
       this.fleet.draw(this.scene,camera,this.entities.values(),this.renderer);
@@ -413,7 +431,13 @@ export class GalaxyScene {
     this.drawDirty=true;
   }
   setSelected(entity) { this.selected = entity; }
+  lightOffsets(entity,position){
+    return sunlight(this.sunIndex,entity,position,this.config.sectorSize);
+  }
   setSystems(systems) {
+    this.starSystems=systems;
+    this.sunIndex=stellarIndex(systems,Array.from(this.entities.values(),m=>m.userData.entity),this.config.sectorSize);
+    this.drawDirty=true;
     const next=new Set();
     for(const system of systems){
       if(![4,5,8,9].includes(system.type))continue;
@@ -437,6 +461,7 @@ export class GalaxyScene {
     this.container.dataset.stellarBodies=String(next.size);
   }
   setData(entities, sectors, filter) {
+    this.sunIndex=stellarIndex(this.starSystems,entities,this.config.sectorSize);
     const next = new Set();
     for (const entity of entities) {
       next.add(entity.id);
@@ -459,7 +484,8 @@ export class GalaxyScene {
       if(entity.lastSeen && !marker.userData.entity?.lastSeen){
         this.moving.delete(marker);marker.position.copy(destination);
         const data=marker.userData;
-        data.modelView?.dispose();data.modelView=data.loaded=data.request=data.modelCenter=data.modelSpan=null;
+        this.views.forget(data);
+        data.bake?.abort();data.modelView?.dispose();data.modelView=data.loaded=data.request=data.modelCenter=data.modelSpan=null;
         if(this.pendingFocus===entity.id)this.pendingFocus=null;
         if(this.ring.anchor?.group.some(p=>p.entity.id===entity.id))this.ring.close();
       }
@@ -477,34 +503,58 @@ export class GalaxyScene {
     }
     for (const [id, marker] of this.entities) if (!next.has(id)) {
       this.moving.delete(marker);
-      marker.userData.modelView?.dispose(); marker.userData.placeholder.geometry.dispose(); marker.removeFromParent(); this.entities.delete(id);
+      this.views.forget(marker.userData);
+      marker.userData.bake?.abort();marker.userData.modelView?.dispose(); marker.userData.placeholder.geometry.dispose(); marker.removeFromParent(); this.entities.delete(id);
     }
     this.drawDirty=true;this.loadNearbyModels();
   }
   modelReference(entity) { if(entity.lastSeen)return null; if(entity.predicted)return entity.terrain?{key:entity.id,revision:1}:null; return entity.modelRevision ? {key:'public:'+entity.id,revision:entity.modelRevision} : modelIdentity(entity,this.catalog); }
   setModelCatalog(catalog) { this.catalog = {revisions:{}, ...catalog}; this.loadNearbyModels(); }
+  views=new ViewCache();
   loadNearbyModels() {
     if (!this.showModels) return;
     const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.viewCamera.projectionMatrix,this.viewCamera.matrixWorldInverse));
-    const nearby=[...this.entities.values()].filter(marker => marker.visible && marker.userData.wanted != null && (!marker.userData.entity.predicted || marker.userData.entity.id===this.selected?.id || this.camera.position.distanceTo(marker.position)<0.12) && this.modelReference(marker.userData.entity) && (marker.userData.entity.id===this.selected?.id || frustum.intersectsSphere(new THREE.Sphere(marker.position,Math.max(marker.userData.modelSpan ?? 0,physicalSpan(marker.userData.entity)/this.config.sectorSize)))))
+    const sphere=new THREE.Sphere();
+    const nearby=[...this.entities.values()].filter(marker=>{
+      const {entity,wanted,modelSpan,modelCenter}=marker.userData;
+      if(!marker.visible||wanted==null||!this.modelReference(entity))return false;
+      if(entity.id===this.selected?.id)return true;
+      if(entity.predicted&&this.camera.position.distanceTo(marker.position)>=.12)return false;
+      sphere.center.copy(marker.position);
+      if(modelCenter)sphere.center.add(modelCenter);
+      sphere.radius=(modelSpan??physicalSpan(entity)/this.config.sectorSize)*Math.sqrt(3)/2;
+      return frustum.intersectsSphere(sphere);
+    })
       .sort((a,b)=>Number(b.userData.entity.id===this.selected?.id)-Number(a.userData.entity.id===this.selected?.id)||this.camera.position.distanceToSquared(a.position)-this.camera.position.distanceToSquared(b.position)).slice(0,32);
     const retained=new Set(nearby);
     for(const marker of this.entities.values()) if(!retained.has(marker)) {
-      const data=marker.userData;data.request=null;
-      if(data.modelView && (data.wanted !== null || data.entity.id !== this.selected?.id)) {data.modelView.dispose();data.modelView=null;data.loaded=null;}
+      const data=marker.userData;data.bake?.abort();data.request=null;
+      if(data.modelView && (data.wanted !== null || data.entity.id !== this.selected?.id)) this.views.park(data);
     }
     nearby.forEach(marker=>{
       const data=marker.userData;
+      const ref=this.modelReference(data.entity);
+      const prefix=ref.key+':'+ref.revision+':';
+      const {entity,wanted}=data;
+      if(data.loaded!==prefix+wanted&&this.views.restore(marker,prefix,wanted)!==undefined){
+        if(this.pendingFocus===entity.id)this.pendingFocus=null;
+        this.drawDirty=true;
+      }
       const step=data.modelView ? Math.floor(data.modelLevel/2) : 4;
-      this.loadEntityModel(marker,data.entity.terrain ? data.wanted : Math.max(step,data.wanted));
+      // Once framed, skip the two costly intermediate station transfers.
+      const direct=entity.terrain||wanted===0&&(
+        entity.dockedTo&&entity.id===this.selected?.id||category(entity)==='station'&&data.modelView);
+      this.loadEntityModel(marker,direct?wanted:Math.max(step,wanted));
     });
   }
   async loadEntityModel(marker,level=marker.userData.wanted) {
     const data = marker.userData, entity = data.entity;
     const reference = this.modelReference(entity);
     const key = `${reference.key}:${reference.revision}:${level}`;
-    if (data.loaded === key) { data.request = null; return; }
+    if (data.loaded === key) { data.bake?.abort();data.request = null; return; }
     if (data.request === key || performance.now() < (data.retryAt ?? 0)) return;
+    data.bake?.abort();
+    const bake=data.bake=new AbortController();
     data.request = key;
     try {
       let view;
@@ -513,24 +563,26 @@ export class GalaxyScene {
         view=await this.loadSector(entity,level);
         this.container.dataset.terrain=view.root.children.length?'ready':'empty';
       }else{
-      const model = await this.modelQueue.load({ name: key, priority:entity.id===this.selected?.id?2:1, url: `/api/entity/${entity.id}/model?level=${level}` });
-      if (this.entities.get(entity.id) !== marker || data.request !== key || model.revision !== reference.revision) return;
-      view = level===0 ? await createNativeEntityView(model.mesh) : previewView(entity.id,level,model.mesh);
-      view.signature=reference.revision+':'+level;
+        const model = await this.modelQueue.load({ name: key, priority:entity.id===this.selected?.id?2:1, url: `/api/entity/${entity.id}/model?level=${level}` });
+        if (this.entities.get(entity.id) !== marker || bake.signal.aborted || data.request !== key || model.revision !== reference.revision) return;
+        view = level===0 ? await createNativeEntityView(model.mesh,bake.signal) : previewView(entity.id,level,model.mesh);
+        view.signature=reference.revision+':'+level;
       }
-      if(this.entities.get(entity.id)!==marker || data.request!==key) {view.dispose();return;}
+      if(this.entities.get(entity.id)!==marker || bake.signal.aborted || data.request!==key) {view.dispose();return;}
       const box = new THREE.Box3().setFromObject(view.root);
       if (box.isEmpty()) { view.dispose(); data.retryAt = entity.terrain?Infinity:performance.now() + 30000; return; }
       const size = box.getSize(new THREE.Vector3()); const scale = 1 / this.config.sectorSize;
+      const first=!data.modelView;
+      this.views.park(data);
       view.root.scale.setScalar(scale); data.modelCenter=box.getCenter(new THREE.Vector3()).multiplyScalar(scale);
-      if (this.pendingFocus === entity.id && this.selected?.id === entity.id && !data.modelView) {
+      if (this.pendingFocus === entity.id && this.selected?.id === entity.id && first) {
         this.pendingFocus = null;
         this.setCenter(...data.modelCenter.clone().add(marker.position).toArray());
         this.zoom(Math.max(Math.max(size.x,size.y,size.z)*scale*2.5,5*scale) / this.camera.position.distanceTo(this.controls.target));
       }
-      data.modelView?.dispose(); marker.add(view.root); data.modelView = view; data.modelSpan = Math.max(size.x, size.y, size.z) * scale; data.loaded = key; data.modelLevel = level;
+      marker.add(view.root); data.modelView = view; data.modelSpan = Math.max(size.x, size.y, size.z) * scale; data.loaded = key; data.modelLevel = level;
       data.placeholder.visible=false;this.drawDirty=true;
-    } catch (error) { if(entity.terrain)this.container.dataset.terrain='error'; data.retryAt = performance.now() + 30000; this.container.dataset.modelError = error.message; }
-    finally { if (data.request === key) data.request = null; }
+    } catch (error) { if(bake.signal.aborted)return; if(entity.terrain)this.container.dataset.terrain='error'; data.retryAt = performance.now() + 30000; this.container.dataset.modelError = error.message; }
+    finally { if (data.bake === bake) {data.bake=null;data.request=null;} }
   }
 }

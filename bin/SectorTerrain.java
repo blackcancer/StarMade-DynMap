@@ -35,7 +35,9 @@ public class SectorTerrain {
    var shape=new org.schema.game.common.data.Dodecahedron(radius);
    if(planet)shape.create();
    int max=(int)setting("ASTEROID_RADIUS_MAX",64);
-   out.writeInt(count);
+   boolean columns=planet && args.length==8 && args[7].equals("columns1");
+   out.writeInt(columns?0x57473100:count);
+   if(columns)out.writeInt(radius/32);
    for(int side=0;side<count;side++){
      long local=r.nextLong();
      Transform t=new Transform();t.setIdentity();
@@ -59,6 +61,11 @@ public class SectorTerrain {
      }
      for(int j=0;j<3;j++)for(int k=0;k<3;k++)out.writeFloat(t.basis.getElement(j,k));
      out.writeFloat(t.origin.x);out.writeFloat(t.origin.y);out.writeFloat(t.origin.z);
+     if(columns){
+       WorldBlocks.generate(4,gen,local,side,radius,bounds,null,null,out);
+       out.flush();
+       continue;
+     }
      int w=(bounds[3]-bounds[0]+1)*32+2,h=(bounds[4]-bounds[1]+1)*32+2;
      short[] grid=new short[w*h*w];
      // A crossed block does not cover the soil or the adjacent decoration.
@@ -91,6 +98,40 @@ public class SectorTerrain {
      out.writeShort(Short.MIN_VALUE);
    }
    out.flush();
+ }
+ // RequestDataPlanet creates a 48x128x48 volume. Read just the central
+ // 32x88x32 cells consumed by create32Chunk, before its repeated copies.
+ static final class Columns extends org.schema.game.server.controller.RequestDataPlanet {
+   final boolean[] crossed=new boolean[8192];
+   Columns(){
+     for(short id=1;id<crossed.length;id++)
+       crossed[id]=ElementKeyMap.isValidType(id) && ElementKeyMap.getInfoFast(id).getBlockStyle()==BlockStyle.SPRITE;
+   }
+   @Override public void applyTo(Segment w) {}
+   void write(DataOutputStream out)throws IOException{
+     for(int z=8;z<40;z++)for(int x=8;x<40;x++){
+       var column=segs[z/16*3+x/16].segmentData;
+       int base=((z%16)*256+x%16)*3;
+       int start=0,previous=0;
+       for(int y=0;y<=88;y++){
+         int value=0;
+         if(y<88){
+           var c=column[y/16];
+           int i=base+(y%16)*48;
+           short id=c.getType(i);
+           value=crossed[id]?id|0x800000|(c.getOrientation(i)<<16):id;
+         }
+         if(value==previous)continue;
+         if(previous!=0){
+           out.writeByte(start+1);out.writeByte(y);
+           out.writeShort(previous>65535?previous|0x8000:previous);
+           if(previous>65535)out.writeByte(previous>>16);
+         }
+         previous=value;start=y;
+       }
+       out.writeByte(0);
+     }
+   }
  }
  static int temperatureIndex(float temp){
    var types=Sector.asteroidsByTemperature;
